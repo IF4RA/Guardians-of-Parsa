@@ -42,6 +42,13 @@ nav b{display:block;font-size:24px}
 nav .on{background:#2c4a7c;color:#f3c557}
 .locked{opacity:.55}
 #menuBtn{margin-top:8px;width:100%;padding:10px;background:none;border:1px solid #d4a63a;border-radius:10px}
+#exitBtn{position:fixed;top:calc(94px + env(safe-area-inset-top));left:8px;padding:6px 12px;font-size:13px;font-weight:bold}
+#playerName{text-align:center;font-size:14px;margin-top:4px}
+#profileBox{position:fixed;inset:0;z-index:4;background:#0a1226dd;display:flex;align-items:flex-start;justify-content:center;padding:18vh 24px 0}
+#profileBox .panel{width:100%;max-width:340px;padding:18px;text-align:center;line-height:2}
+#nameInput{width:100%;font:inherit;font-size:16px;text-align:center;padding:10px;border-radius:10px;border:1px solid #d4a63a;background:#0b1328;color:inherit;user-select:text;-webkit-user-select:text}
+#profileBox button{width:100%;margin-top:10px;padding:10px;border:1px solid #d4a63a;border-radius:10px;background:#8c2f1b}
+#playBtn:disabled{opacity:.6}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -60,19 +67,27 @@ nav .on{background:#2c4a7c;color:#f3c557}
 </div>
 <div id="home">
   <div class="top">
-    <button class="panel icon locked" data-lock="پروفایل">👤</button>
+    <button class="panel icon" id="profileBtn">👤</button>
     <div class="panel" id="wallet"></div>
     <button class="panel icon locked" data-lock="تنظیمات">⚙️</button>
   </div>
   <h1>نگهبان پارسه</h1>
+  <div id="playerName"></div>
   <canvas id="heroCv"></canvas>
-  <button id="playBtn">آغاز</button>
+  <button id="playBtn" disabled>در حال بارگیری…</button>
   <nav>
     <button class="locked" data-lock="آتشکده"><b>🔥</b>آتشکده 🔒</button>
     <button class="on"><b>🏛️</b>صفحه‌ی اصلی</button>
     <button class="locked" data-lock="بازار"><b>⚖️</b>بازار 🔒</button>
   </nav>
 </div>
+<button class="panel" id="exitBtn" hidden>✕ خروج</button>
+<div id="profileBox" hidden><div class="panel">
+  <div>نام تو در بازی</div>
+  <input id="nameInput" maxlength="24" autocomplete="off">
+  <button id="nameSave">ذخیره</button>
+  <button id="nameReset">استفاده از نام تلگرام</button>
+</div></div>
 <div id="overlay" hidden><div class="panel">
   <h1>نگهبان پارسه</h1>
   <div id="msg"></div>
@@ -128,9 +143,9 @@ function waveDef(n) {
 }
 
 /* ================= وضعیت ================= */
-// پیشرفت دائمی (ذخیره‌ی ابری در مرحله‌ی ۵ اضافه می‌شود)
-const profile = { darik:0, niyayesh:0, kills:0, weapon:'stone', bestWave:0 };
-let G = null, running = false;
+// پیشرفت دائمی: در CloudStorage تلگرام و localStorage ذخیره می‌شود
+const profile = { darik:0, niyayesh:0, kills:0, weapon:'stone', bestWave:0, nick:'', t:0 };
+let G = null, running = false, paused = false;
 
 function newRun() {
   G = {
@@ -343,6 +358,7 @@ function startWave() {
     G.queue.push({ type, path:d.paths[i % d.paths.length], hpMul:d.hpMul });
   }
   profile.bestWave = Math.max(profile.bestWave, G.wave);
+  save();
   toast('موج ' + fa(G.wave) + ' — ' + FACTIONS.qadisiyyah.name);
 }
 function spawn(q) {
@@ -548,14 +564,16 @@ function hud() {
   $('retreatBtn').textContent = p.retreat ? '✋ بس است' : '🛡️ عقب‌نشینی و شفا';
 }
 function gameOver(reason) {
-  running = false;
+  running = false; paused = false; save(); showExit(false);
+  $('startBtn').textContent = 'نبرد دوباره'; $('menuBtn').textContent = 'صفحه‌ی اصلی';
   try { tg.HapticFeedback.notificationOccurred('error'); } catch (e) {}
   $('msg').innerHTML = `<b>${reason}</b><br>موج ${fa(G.wave)} — ${fa(G.earned.kills)} دشمن<br>🪙 ${fa(G.earned.darik)} دریک — 🔥 ${fa(G.earned.niyayesh)} نیایش`;
   setTimeout(() => $('overlay').hidden = false, 500);
 }
-function startRun() { newRun(); cam.x = 0; cam.y = 30; setZoom(1); $('overlay').hidden = true; $('home').hidden = true; running = true; }
+function startRun() { paused = false; showExit(true); newRun(); cam.x = 0; cam.y = 30; setZoom(1); $('overlay').hidden = true; $('home').hidden = true; running = true; }
 function drawHome() {
   if ($('home').hidden) return;
+  $('playerName').textContent = '👤 ' + playerName();
   $('wallet').textContent = '🪙 دریک ' + fa(profile.darik) + ' — 🔥 نیایش ' + fa(profile.niyayesh);
   const c = $('heroCv'), w = c.clientWidth, h = c.clientHeight, g = c.getContext('2d');
   c.width = w*DPR; c.height = h*DPR; g.setTransform(DPR,0,0,DPR,0,0); g.lineJoin = 'round';
@@ -564,8 +582,72 @@ function drawHome() {
   rosette(g,w/2,y+4*k,15*k,'#1d5f8a','#c0392b'); oval(g,w/2,y+3*k,18*k,6*k,'#0004',null);
   g.save(); g.translate(w/2,y+2*k); g.scale(k,k); drawPlayer(g); g.restore();
 }
-$('startBtn').onclick = startRun; $('playBtn').onclick = startRun;
-$('menuBtn').onclick = () => { $('overlay').hidden = true; $('home').hidden = false; drawHome(); };
+$('startBtn').onclick = () => { if (paused) { paused = false; running = true; $('overlay').hidden = true; } else startRun(); };
+$('playBtn').onclick = startRun;
+$('menuBtn').onclick = goHome;
+$('exitBtn').onclick = askExit;
+function goHome() { running = false; paused = false; save(); showExit(false); $('overlay').hidden = true; $('home').hidden = false; drawHome(); }
+function showExit(on) {
+  $('exitBtn').hidden = !on;
+  try { on ? tg.BackButton.show() : tg.BackButton.hide(); } catch (e) {}
+}
+function askExit() {
+  if (!running) return;
+  running = false; paused = true; save();
+  $('msg').textContent = 'از نبرد خارج می‌شوی؟ دریک و نیایشی که گرفته‌ای می‌ماند.';
+  $('startBtn').textContent = 'ادامه‌ی نبرد'; $('menuBtn').textContent = 'خروج';
+  $('overlay').hidden = false;
+}
+try { tg.BackButton.onClick(askExit); } catch (e) {}
+
+/* ================= ذخیره و نام بازیکن ================= */
+const tgUser = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || null;
+const SAVE_KEY = 'parseh_save', LOCAL_KEY = SAVE_KEY + '_' + (tgUser ? tgUser.id : 'guest');
+const cloud = (() => { try { return tgUser && tg.isVersionAtLeast('6.9') ? tg.CloudStorage : null; } catch (e) { return null; } })();
+let cloudOk = false, lastSaved = '';
+const tgName = () => (tgUser && [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ')) || 'مهمان';
+const playerName = () => profile.nick || tgName();
+// پیشرفتِ جلوتر برنده است (تعداد کل کشته‌ها هیچ‌وقت کم نمی‌شود)، در حالت برابر تازه‌تر
+function adopt(text) {
+  try {
+    const d = JSON.parse(text); if (!d || typeof d !== 'object') return;
+    if (d.kills > profile.kills || (d.kills === profile.kills && d.t > profile.t))
+      for (const k in profile) if (typeof d[k] === typeof profile[k]) profile[k] = d[k];
+  } catch (e) {}
+}
+const snapshot = () => JSON.stringify({ ...profile, t:0 });
+function save() {
+  if (snapshot() === lastSaved) return;
+  profile.t = Date.now(); const text = JSON.stringify(profile);
+  try { localStorage.setItem(LOCAL_KEY, text); } catch (e) {}
+  if (!cloud) { lastSaved = snapshot(); return; }
+  if (!cloudOk) return;              // تا خواندن ابر موفق نشده، رویش نمی‌نویسیم
+  const sent = snapshot();
+  try { cloud.setItem(SAVE_KEY, text, err => { if (!err) lastSaved = sent; }); } catch (e) {}
+}
+function ready() { $('playBtn').disabled = false; $('playBtn').textContent = 'آغاز'; drawHome(); }
+function loadCloud() {
+  if (!cloud || cloudOk) return;
+  try {
+    cloud.getItem(SAVE_KEY, (err, value) => {
+      if (err) return setTimeout(loadCloud, 5000);
+      cloudOk = true; if (value) adopt(value); save(); ready();
+    });
+  } catch (e) { ready(); }
+}
+function loadSave() {
+  try { adopt(localStorage.getItem(LOCAL_KEY)); } catch (e) {}
+  if (!cloud) return ready();
+  loadCloud(); setTimeout(ready, 4000);
+}
+setInterval(save, 10000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+addEventListener('pagehide', save);
+function setName(n) { profile.nick = n.trim().slice(0,24); save(); $('profileBox').hidden = true; drawHome(); }
+$('profileBtn').onclick = () => { $('nameInput').value = playerName(); $('profileBox').hidden = false; };
+$('nameSave').onclick = () => setName($('nameInput').value);
+$('nameReset').onclick = () => setName('');
+$('profileBox').onclick = e => { if (e.target === $('profileBox')) $('profileBox').hidden = true; };
 document.querySelectorAll('[data-lock]').forEach(b => b.onclick = () => toast('🔒 ' + b.dataset.lock + ' به‌زودی باز می‌شود'));
 $('farrBtn').onclick = useFarr;
 $('retreatBtn').onclick = () => { const p = G.player; p.retreat = !p.retreat; p.focus = null; p.move = null; };
@@ -618,7 +700,7 @@ function frame(now) {
   if ((hudT += dt) > 0.1) { hudT = 0; hud(); }
   requestAnimationFrame(frame);
 }
-hud(); drawHome(); requestAnimationFrame(frame);
+hud(); drawHome(); loadSave(); requestAnimationFrame(frame);
 </script>
 </body>
 </html>
