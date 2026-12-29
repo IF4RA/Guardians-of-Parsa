@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>نگهبان پارسه</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{height:100%;overflow:hidden;background:#1b2a4a;font-family:Vazirmatn,Tahoma,sans-serif;color:#fbeecb}
+canvas#game{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.panel{background:linear-gradient(#1f3562,#142443);border:2px solid #d4a63a;border-radius:12px;box-shadow:0 3px 10px #0007}
+#hud{position:fixed;top:calc(8px + env(safe-area-inset-top));right:8px;left:8px;padding:8px 10px;font-size:12px;pointer-events:none}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.bar{flex:1;height:10px;background:#0b1328;border-radius:6px;overflow:hidden;border:1px solid #8a6a22}
+.bar i{display:block;height:100%;width:100%;transition:width .2s}
+#cityFill{background:linear-gradient(#4fd1c5,#1c8c86)}
+#hpFill{background:linear-gradient(#ff8a65,#c0392b)}
+.lbl{width:42px}
+#stats{margin-top:6px;font-weight:bold}
+#actions{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));right:8px;left:8px;display:flex;gap:8px}
+button{font:inherit;color:inherit;cursor:pointer}
+#actions button{flex:1;padding:12px 4px;font-size:13px;font-weight:bold;position:relative;overflow:hidden}
+#actions button:disabled{opacity:.5}
+#farrCd{position:absolute;inset:0 0 0 auto;width:0;background:#0009}
+#toast{position:fixed;top:30%;left:10%;right:10%;text-align:center;font-size:18px;font-weight:bold;text-shadow:0 2px 6px #000,0 0 12px #000;pointer-events:none;opacity:0;transition:opacity .4s}
+#overlay{position:fixed;inset:0;background:#0a1226cc;display:flex;align-items:center;justify-content:center;padding:24px}
+#overlay .panel{width:100%;max-width:340px;padding:20px;text-align:center;line-height:2;font-size:14px}
+#overlay h1{color:#f3c557;font-size:26px}
+#startBtn{margin-top:14px;width:100%;padding:12px;font-size:17px;font-weight:bold;background:#8c2f1b;border:2px solid #f3c557;border-radius:10px}
+#toast{z-index:5}
+#home{position:fixed;inset:0;z-index:3;display:flex;flex-direction:column;background:radial-gradient(circle at 50% 42%,#2c4a7c,#101c38 75%)}
+.top{display:flex;direction:ltr;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 12px 0}
+.icon{width:52px;height:52px;font-size:24px}
+#wallet{direction:rtl;font-weight:bold;font-size:12px;padding:6px 10px;white-space:nowrap}
+#home h1{text-align:center;color:#f3c557;font-size:28px;margin-top:14px}
+#heroCv{flex:1;min-height:0;width:100%}
+#playBtn{width:65%;height:64px;margin:0 auto 20px;flex:none;font-size:24px;font-weight:bold;background:#8c2f1b;border:3px solid #f3c557;border-radius:14px;box-shadow:0 5px 0 #4a160b}
+nav{display:flex;height:calc(76px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);border-top:2px solid #d4a63a;background:#142443}
+nav button{flex:1;background:none;border:0;font-size:13px;line-height:1.6}
+nav b{display:block;font-size:24px}
+nav .on{background:#2c4a7c;color:#f3c557}
+.locked{opacity:.55}
+#menuBtn{margin-top:8px;width:100%;padding:10px;background:none;border:1px solid #d4a63a;border-radius:10px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud" class="panel">
+  <div class="row"><span class="lbl">پارسه</span><div class="bar"><i id="cityFill"></i></div></div>
+  <div class="row"><span class="lbl">جان</span><div class="bar"><i id="hpFill"></i></div></div>
+  <div class="row" id="stats"><span id="wave"></span><span id="darik"></span><span id="niyayesh"></span></div>
+</div>
+<div id="toast"></div>
+<div id="actions">
+  <button class="panel" id="farrBtn"><span id="farrTxt"></span><span id="farrCd"></span></button>
+  <button class="panel" id="retreatBtn">🛡️ عقب‌نشینی و شفا</button>
+  <button class="panel" id="homeBtn">🎯 نگهبان</button>
+</div>
+<div id="home">
+  <div class="top">
+    <button class="panel icon locked" data-lock="پروفایل">👤</button>
+    <div class="panel" id="wallet"></div>
+    <button class="panel icon locked" data-lock="تنظیمات">⚙️</button>
+  </div>
+  <h1>نگهبان پارسه</h1>
+  <canvas id="heroCv"></canvas>
+  <button id="playBtn">آغاز</button>
+  <nav>
+    <button class="locked" data-lock="آتشکده"><b>🔥</b>آتشکده 🔒</button>
+    <button class="on"><b>🏛️</b>صفحه‌ی اصلی</button>
+    <button class="locked" data-lock="بازار"><b>⚖️</b>بازار 🔒</button>
+  </nav>
+</div>
+<div id="overlay" hidden><div class="panel">
+  <h1>نگهبان پارسه</h1>
+  <div id="msg"></div>
+  <button id="startBtn">نبرد دوباره</button>
+  <button id="menuBtn">صفحه‌ی اصلی</button>
+</div></div>
+
+<script>
+'use strict';
+const tg = window.Telegram && window.Telegram.WebApp;
+try { tg.ready(); tg.expand(); tg.disableVerticalSwipes(); tg.setHeaderColor('#1b2a4a'); } catch (e) {}
+
+/* ================= داده‌ها (برای افزودن محتوا فقط همین بخش) ================= */
+const CFG = { R:400, MW:1300, MH:1940, K:0.75, CITY_HP:1500, PAD:560 };   // PAD: منظره‌ی بیرون از محدوده‌ی بازی
+const ECONOMY = { surviveEvery:30, surviveDarik:6, surviveNiyayesh:2 };
+
+const PLAYER_BASE = { hp:120, speed:120, attackRate:1 };
+const WEAPONS = {
+  stone: { name:'سنگ',   dmg:9,  range:180, cooldown:1.0, projSpeed:430, melee:false },
+  knife: { name:'چاقو',  dmg:18, range:45,  cooldown:0.7, melee:true }   // خرید در مرحله‌ی ۲
+};
+
+const ENEMIES = {
+  spearman: { name:'نیزه‌دار', hp:30,  speed:36, dmg:6,  rate:1.2, range:30,  darik:2, niyayesh:1, fromWave:1, weight:6,
+              look:{ cloak:'#8d6b4a', trim:'#3f5d45', gear:'spear' } },
+  archer:   { name:'کماندار',  hp:22,  speed:34, dmg:5,  rate:1.9, range:140, ranged:true, darik:3, niyayesh:1, fromWave:3, weight:3,
+              look:{ cloak:'#6f7a58', trim:'#8a4b32', gear:'bow' } },
+  rider:    { name:'سواره',    hp:48,  speed:68, dmg:9,  rate:1.3, range:36,  darik:5, niyayesh:2, fromWave:4, weight:2,
+              look:{ cloak:'#7a3f34', trim:'#cbb37a', gear:'spear', horse:'#6b4a2f' } },
+  heavy:    { name:'زره‌پوش',  hp:120, speed:24, dmg:15, rate:1.7, range:32,  darik:8, niyayesh:3, fromWave:5, weight:2,
+              look:{ cloak:'#55585e', trim:'#9b7b2f', gear:'shield', scale:1.18 } }
+};
+const FACTIONS = { qadisiyyah:{ name:'سپاه قادسیه', enemies:['spearman','archer','rider','heavy'] } };
+
+const ABILITIES = {
+  farr: { name:'فر کیانی', needKills:10, cooldown:120, duration:10, healPct:0.20, revivePct:0.20 }
+};
+
+// چهار راه ورود (نسبت به مرکز پارسه)
+const PATHS = [
+  [[-60,-960],[110,-760],[-60,-570],[0,-425]],
+  [[640,640],[570,430],[540,150],[425,0]],
+  [[50,960],[-130,760],[70,560],[0,425]],
+  [[-640,-640],[-570,-430],[-540,-150],[-425,0]]
+];
+function waveDef(n) {
+  return {
+    count: 3 + n * 2,
+    hpMul: 1 + 0.10 * (n - 1),
+    paths: n < 2 ? [2] : n < 3 ? [2,0] : n < 4 ? [2,0,3] : [0,1,2,3],
+    types: FACTIONS.qadisiyyah.enemies.filter(id => ENEMIES[id].fromWave <= n)
+  };
+}
+
+/* ================= وضعیت ================= */
+// پیشرفت دائمی (ذخیره‌ی ابری در مرحله‌ی ۵ اضافه می‌شود)
+const profile = { darik:0, niyayesh:0, kills:0, weapon:'stone', bestWave:0 };
+let G = null, running = false;
+
+function newRun() {
+  G = {
+    time:0, cityHp:CFG.CITY_HP, wave:0, queue:[], spawnT:0, waveWait:2, surviveT:0,
+    enemies:[], shots:[], fx:[], heroes:[],
+    earned:{ darik:0, niyayesh:0, kills:0 },
+    farr:{ cd:0, active:0 },
+    player:{ x:0, y:470, hp:PLAYER_BASE.hp, max:PLAYER_BASE.hp, cd:0, move:null, focus:null, retreat:false, dir:1, walk:0 }
+  };
+}
+
+/* ================= نقاشی: ابزارها ================= */
+const INK = '#2a1a12';
+function poly(g, pts, fill, stroke = INK) {
+  g.beginPath(); pts.forEach((p,i) => i ? g.lineTo(p[0],p[1]) : g.moveTo(p[0],p[1])); g.closePath();
+  g.fillStyle = fill; g.fill(); if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1.3; g.stroke(); }
+}
+function oval(g, x, y, rx, ry, fill, stroke = INK) {
+  g.beginPath(); g.ellipse(x,y,rx,ry,0,0,7); g.fillStyle = fill; g.fill();
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1.3; g.stroke(); }
+}
+function box(g, x, y, w, h, fill) { poly(g, [[x,y],[x+w,y],[x+w,y+h],[x,y+h]], fill); }
+function line(g, x1, y1, x2, y2, color, width) {
+  g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2); g.strokeStyle = color; g.lineWidth = width; g.lineCap = 'round'; g.stroke();
+}
+function rosette(g, x, y, r, c1, c2) {       // گل نیلوفر دوازده‌پر
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6;
+    g.save(); g.translate(x,y); g.rotate(a); oval(g, r*.55, 0, r*.45, r*.17, c1, null); g.restore();
+  }
+  oval(g, x, y, r*.25, r*.25, c2, null);
+}
+// اسپرایت: مبدأ مختصات زیر پای شیء
+function sprite(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w*2; c.height = h*2;
+  const g = c.getContext('2d'); g.scale(2,2); g.translate(w/2, h-8); g.lineJoin = 'round'; draw(g);
+  return { c, w, h, ay:h-8 };
+}
+
+/* ================= نقاشی: شخصیت‌ها ================= */
+function drawPlayer(g) {
+  box(g,-8,-16,6,16,'#5a3820'); box(g,2,-16,6,16,'#5a3820');
+  poly(g,[[-10,-46],[10,-46],[16,-12],[-16,-12]],'#1f4e9a');          // قبا
+  line(g,-15,-14,15,-14,'#f3c557',3); line(g,0,-44,0,-15,'#f3c557',1.5);
+  box(g,-11,-31,22,5,'#b23a2a');                                      // شال
+  line(g,-10,-42,-18,-27,'#1f4e9a',6); line(g,10,-42,19,-34,'#1f4e9a',6);
+  line(g,19,-34,23,-18,INK,1.5); oval(g,23,-17,4,3,'#8d8d8d');        // فلاخن
+  oval(g,0,-55,9,10,'#e0ac80');
+  poly(g,[[-10,-56],[-9,-67],[0,-71],[9,-67],[10,-56],[5,-61],[-5,-61]],'#2c1b10');
+  line(g,-9,-61,9,-61,'#c0392b',3.5); oval(g,0,-62,2.2,2.2,'#4fd1c5');
+  oval(g,-3.5,-55,1.2,1.6,INK,null); oval(g,3.5,-55,1.2,1.6,INK,null);
+}
+function drawSoldier(g, L) {
+  const s = L.scale || 1; g.scale(s,s);
+  let up = 0;
+  if (L.horse) {
+    up = -20;
+    [-18,-9,11,20].forEach(x => line(g,x,-20,x+2,0,L.horse,5));
+    oval(g,0,-25,25,13,L.horse);
+    poly(g,[[15,-30],[27,-52],[36,-46],[26,-24]],L.horse);
+    poly(g,[[27,-53],[43,-44],[39,-38],[29,-44]],L.horse);
+    line(g,-24,-28,-33,-12,INK,5);
+    box(g,-10,-36,19,12,L.trim);
+  } else { box(g,-8,-15,6,15,'#4a3222'); box(g,2,-15,6,15,'#4a3222'); }
+  g.save(); g.translate(0,up);
+  poly(g,[[-9,-42],[9,-42],[14,-12],[-14,-12]],L.cloak);
+  box(g,-10,-28,20,4,L.trim);
+  oval(g,0,-50,8,9,'#cf9a6f');
+  poly(g,[[-10,-51],[-7,-60],[0,-67],[7,-60],[10,-51]],'#a7a9ac');    // کلاه‌خود
+  poly(g,[[-10,-51],[-7,-52],[-7,-42],[-11,-41]],L.cloak); poly(g,[[10,-51],[7,-52],[7,-42],[11,-41]],L.cloak);
+  oval(g,-3,-49,1.1,1.4,INK,null); oval(g,3,-49,1.1,1.4,INK,null);
+  if (L.gear === 'bow') {
+    g.beginPath(); g.arc(10,-32,17,-1.2,1.2); g.strokeStyle = '#5a3214'; g.lineWidth = 3; g.stroke();
+    line(g,16,-48,16,-16,'#eee',1);
+  } else {
+    line(g,15,-2,15,-66,'#6b4a2f',2.5); poly(g,[[12,-65],[15,-77],[18,-65]],'#cfd3d6');
+    if (L.gear === 'shield') { box(g,-22,-42,17,32,L.trim); rosette(g,-13.5,-26,7,'#e8d9a8',INK); }
+    else { oval(g,-12,-29,9,11,L.trim); oval(g,-12,-29,3,3,'#d7c27a'); }
+  }
+  g.restore();
+}
+
+/* ================= نقاشی: شهر ================= */
+function drawColumn(g) {
+  poly(g,[[-16,0],[16,0],[11,-14],[-11,-14]],'#cdb98d');
+  poly(g,[[-8,-14],[8,-14],[6,-108],[-6,-108]],'#e9dcb8');
+  [-3,0,3].forEach(x => line(g,x,-18,x,-104,'#b39d70',1));
+  box(g,-9,-116,18,8,'#cdb98d');
+  [-1,1].forEach(d => {                                               // سرستون گاو دوسر
+    poly(g,[[0,-116],[d*20,-118],[d*23,-130],[d*15,-134],[d*11,-127],[0,-128]],'#b9a27a');
+    line(g,d*19,-132,d*23,-142,'#f3c557',2.5); oval(g,d*19,-128,1.3,1.3,INK,null);
+  });
+  box(g,-13,-134,26,6,'#7a4a2a');
+}
+function drawCypress(g) {
+  box(g,-3,-10,6,10,'#5a3a22');
+  g.beginPath(); g.moveTo(0,-104); g.bezierCurveTo(24,-66,22,-12,0,-8); g.bezierCurveTo(-22,-12,-24,-66,0,-104);
+  g.fillStyle = '#1f5b46'; g.fill(); g.strokeStyle = INK; g.stroke();
+  for (let y = -82; y < -16; y += 13) { line(g,0,y,7,y+9,'#3c8a63',2); line(g,0,y+5,-7,y+14,'#3c8a63',2); }
+}
+function drawTower(g) {
+  box(g,-22,-58,44,58,'#c9ae7c'); box(g,-26,-68,52,11,'#ddc596');
+  for (let x = -26; x < 24; x += 14) poly(g,[[x,-68],[x,-74],[x+3,-74],[x+3,-79],[x+7,-79],[x+7,-74],[x+10,-74],[x+10,-68]],'#ddc596');
+  box(g,-18,-46,36,13,'#1d5f8a'); [-10,0,10].forEach(x => rosette(g,x,-39.5,5,'#f7e3a1','#c0392b'));
+}
+function drawHall(g) {
+  box(g,-105,-90,210,90,'#d9c293');
+  box(g,-112,-106,224,18,'#1d5f8a'); for (let x = -98; x <= 98; x += 28) rosette(g,x,-97,8,'#f7e3a1','#c0392b');
+  for (let x = -108; x < 104; x += 16) poly(g,[[x,-106],[x+4,-115],[x+8,-106]],'#e9dcb8');
+  box(g,-20,-62,40,62,'#5a2418'); line(g,0,-60,0,0,'#f3c557',1.5);
+  [-84,-52,52,84].forEach(x => { box(g,x-6,-86,12,86,'#efe3c2'); box(g,x-10,-88,20,7,'#b9a27a'); });
+  g.save(); g.translate(0,-132);                                      // فروهر
+  [-1,1].forEach(d => [0,6,12].forEach(k => line(g,d*10,k-5,d*(46-k),k-7,'#f3c557',4)));
+  g.beginPath(); g.arc(0,0,11,0,7); g.strokeStyle = '#f3c557'; g.lineWidth = 4; g.stroke();
+  oval(g,0,-10,5,7,'#f3c557'); line(g,-4,10,-9,20,'#f3c557',4); line(g,4,10,9,20,'#f3c557',4);
+  g.restore();
+}
+function drawFireAltar(g) {
+  box(g,-30,-10,60,10,'#bfae8a'); box(g,-22,-18,44,8,'#d3c39e');
+  poly(g,[[-10,-18],[10,-18],[7,-40],[-7,-40]],'#e9dcb8');
+  poly(g,[[-19,-50],[19,-50],[12,-40],[-12,-40]],'#c98a3a');
+}
+
+/* ================= زمین (یک بار کشیده می‌شود) ================= */
+let ground, SPR = {}, props = [];
+function buildArt() {
+  SPR.player = sprite(70,90,drawPlayer);
+  for (const id in ENEMIES) SPR[id] = sprite(112,112, g => drawSoldier(g, ENEMIES[id].look));
+  SPR.column = sprite(56,156,drawColumn); SPR.cypress = sprite(48,116,drawCypress);
+  SPR.tower = sprite(60,92,drawTower); SPR.hall = sprite(232,170,drawHall); SPR.altar = sprite(68,62,drawFireAltar);
+
+  const add = (s,x,y) => props.push({ s:SPR[s], x, y });
+  for (let a = 15; a < 360; a += 30) add('tower', Math.cos(a*Math.PI/180)*CFG.R, Math.sin(a*Math.PI/180)*CFG.R);
+  add('hall',0,-175); add('altar',185,110);
+  for (const x of [-190,-135,135,190]) for (const y of [-200,-130,-60]) add('column',x,y);
+  for (const y of [125,265]) { add('cypress',-75,y); add('cypress',75,y); }
+  [[-250,90],[-280,30],[270,-60],[-200,230],[220,230]].forEach(p => add('cypress',p[0],p[1]));
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+
+  ground = document.createElement('canvas'); ground.width = CFG.MW; ground.height = CFG.MH + 2*CFG.PAD;
+  const g = ground.getContext('2d'), hw = CFG.MW/2, hh = CFG.MH/2, R = CFG.R;
+  g.translate(hw,hh+CFG.PAD);
+  g.fillStyle = '#b7a264'; g.fillRect(-hw,-hh-CFG.PAD,CFG.MW,ground.height);
+  for (let i = 0; i < 1700; i++)
+    oval(g, rnd()*CFG.MW-hw, rnd()*ground.height-hh-CFG.PAD, 6+rnd()*34, 4+rnd()*18, ['#a9955866','#c6b27666','#8d995544'][i%3], null);
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const [w,c] of [[66,'#8f7441'],[54,'#d9c28c']]) for (const p of PATHS) {
+    g.beginPath(); const far = Math.abs(p[0][1]) > Math.abs(p[0][0]) ? Math.sign(p[0][1])*CFG.PAD : 0;
+    g.moveTo(p[0][0]*1.05, p[0][1]*1.05 + far); p.forEach(q => g.lineTo(q[0],q[1])); g.strokeStyle = c; g.lineWidth = w; g.stroke();
+  }
+  for (let i = 0; i < 110; i++) {                                      // کوه‌های کناره
+    const side = i % 2 ? 1 : -1, x = side*(hw-20-rnd()*30), y = -hh - CFG.PAD + i*(ground.height/110);
+    if (Math.abs(Math.abs(y)-640) < 90) continue;
+    poly(g,[[x-55,y+30],[x,y-45-rnd()*30],[x+55,y+30]],'#8a6f55'); poly(g,[[x-14,y-28],[x,y-50],[x+14,y-28]],'#e8e0d0',null);
+  }
+  for (let i = 0; i < 150; i++) {                                      // بوته‌ها
+    const x = rnd()*1150-575, y = rnd()*2900-1450; if (Math.hypot(x,y) < R+60) continue;
+    for (let k = -1; k <= 1; k++) line(g,x,y,x+k*7,y-11,'#4f6b39',2.5);
+  }
+  oval(g,0,26,R+16,R+16,'#0004',null);
+  oval(g,0,16,R+10,R+10,'#8d6f45'); oval(g,0,0,R+10,R+10,'#e3cd9b'); oval(g,0,0,R-18,R-18,'#d3bd8c');
+  for (let a = 0; a < 72; a++) rosette(g, Math.cos(a*Math.PI/36)*(R-4), Math.sin(a*Math.PI/36)*(R-4), 9, '#1d5f8a', '#c0392b');
+  for (let x = -R; x < R; x += 56) for (let y = -R; y < R; y += 56) if (Math.hypot(x,y) < R-60) rosette(g,x,y,11,'#c2a86f','#b08f55');
+  for (const [x,y,w,h] of [[-38,-60,76,R+40],[-R+10,-38,2*R-20,76]]) { g.fillStyle = '#e8d8ac'; g.fillRect(x,y,w,h); }
+  g.beginPath(); g.arc(0,40,70,0,7); g.fillStyle = '#1d5f8a'; g.fill(); rosette(g,0,40,66,'#f3c557','#c0392b');
+  box(g,-222,-240,444,222,'#eadcb4'); box(g,-222,-18,444,30,'#a88c5c'); // سکوی آپادانا
+  for (let x = -205; x < 210; x += 18) if (Math.abs(x) > 55) {          // نقش‌برجسته‌ی هدیه‌آوران
+    oval(g,x,-10,3.5,3.5,'#d9c293'); poly(g,[[x-5,8],[x-3,-6],[x+3,-6],[x+5,8]],'#d9c293');
+  }
+  for (let i = 0; i < 5; i++) box(g,-44-i*4,-22+i*8,88+i*8,8,i%2?'#d9c293':'#efe3c2'); // پلکان
+  for (const p of PATHS) { const e = p[p.length-1], k = R/Math.hypot(e[0],e[1]); oval(g,e[0]*k,e[1]*k,34,34,'#2a7f8c'); rosette(g,e[0]*k,e[1]*k,28,'#f3c557','#8c2f1b'); }
+}
+
+/* ================= دوربین ================= */
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1, zoom = 1, zf = 1;
+const cam = { x:0, y:30 };
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  cv.width = W*DPR; cv.height = H*DPR; setZoom(zf);
+}
+function setZoom(f) {
+  zf = Math.max(0.75, Math.min(2.8, f));
+  zoom = 0.7 * Math.min(W, H*0.65) / (2*CFG.R) * zf;   // در زوم اولیه شهر ۷۰٪ عرض صفحه
+  clampCam();
+}
+function clampCam() {
+  const mx = Math.max(0, CFG.MW/2 - W/2/zoom) + 80, my = Math.max(0, CFG.MH/2 - H/2/(zoom*CFG.K)) + 180;
+  cam.x = Math.max(-mx, Math.min(mx, cam.x)); cam.y = Math.max(-my, Math.min(my, cam.y));
+}
+const sx = x => (x - cam.x)*zoom + W/2;
+const sy = y => (y - cam.y)*zoom*CFG.K + H/2;
+const wx = x => (x - W/2)/zoom + cam.x;
+const wy = y => (y - H/2)/(zoom*CFG.K) + cam.y;
+
+/* ================= منطق ================= */
+const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
+function stepTo(o, t, speed, dt) {
+  const d = dist(o,t); if (d < 1) return true;
+  const s = Math.min(d, speed*dt); o.x += (t.x-o.x)/d*s; o.y += (t.y-o.y)/d*s;
+  if (Math.abs(t.x-o.x) > 2) o.dir = t.x > o.x ? 1 : -1;
+  o.walk = (o.walk || 0) + dt*speed*0.14; return d <= s + 1;
+}
+function startWave() {
+  G.wave++; const d = waveDef(G.wave);
+  const total = d.types.reduce((s,id) => s + ENEMIES[id].weight, 0);
+  for (let i = 0; i < d.count; i++) {
+    let r = Math.random()*total, type = d.types[0];
+    for (const id of d.types) { r -= ENEMIES[id].weight; if (r <= 0) { type = id; break; } }
+    G.queue.push({ type, path:d.paths[i % d.paths.length], hpMul:d.hpMul });
+  }
+  profile.bestWave = Math.max(profile.bestWave, G.wave);
+  toast('موج ' + fa(G.wave) + ' — ' + FACTIONS.qadisiyyah.name);
+}
+function spawn(q) {
+  const def = ENEMIES[q.type], p = PATHS[q.path], j = Math.random()*44-22;
+  const pts = p.map((v,i) => {                      // پخش‌شدن دشمن‌ها در عرض راه
+    const last = i === p.length-1, horiz = Math.abs(v[0]) > Math.abs(v[1]);
+    return { x:v[0] + (last && horiz ? Math.abs(j)*Math.sign(v[0])*0.3 : j), y:v[1] + (horiz ? j : last ? Math.abs(j)*Math.sign(v[1])*0.3 : 0) };
+  });
+  G.enemies.push({ def, type:q.type, path:q.path, pts, i:1, x:pts[0].x, y:pts[0].y, hp:def.hp*q.hpMul, max:def.hp*q.hpMul, cd:0, dir:1, hit:0, walk:0 });
+}
+function hurtEnemy(e, dmg) {
+  if (e.hp <= 0) return;
+  e.hp -= dmg; e.hit = 0.12;
+  if (e.hp > 0) return;
+  const { darik, niyayesh } = e.def;
+  profile.darik += darik; profile.niyayesh += niyayesh; profile.kills++;
+  G.earned.darik += darik; G.earned.niyayesh += niyayesh; G.earned.kills++;
+  G.fx.push({ kind:'text', x:e.x, y:e.y, t:0, life:1, text:'+' + fa(darik) });
+  G.fx.push({ kind:'dust', x:e.x, y:e.y, t:0, life:0.5 });
+  if (profile.kills === ABILITIES.farr.needKills) toast('✨ فر کیانی بر تو تابید ✨');
+}
+function hurtPlayer(d) {
+  const p = G.player; if (p.hp <= 0) return;
+  p.hp -= d; if (p.hp <= 0) { p.hp = 0; p.retreat = false; G.farr.active = 0; }
+}
+function shoot(from, target, dmg, speed, kind) {
+  G.shots.push({ x:from.x, y:from.y, x0:from.x, y0:from.y, target, dmg, speed, kind });
+}
+function updatePlayer(dt) {
+  const p = G.player, w = WEAPONS[profile.weapon];
+  if (p.hp <= 0) return;
+  if (p.focus && p.focus.hp <= 0) p.focus = null;
+  if (p.retreat) {
+    const d = Math.hypot(p.x,p.y);
+    if (d > CFG.R*0.8) stepTo(p, { x:p.x/d*CFG.R*0.75, y:p.y/d*CFG.R*0.75 }, PLAYER_BASE.speed, dt);
+    else {                                           // شفا به قیمت آسیب شهر
+      p.hp = Math.min(p.max, p.hp + p.max*0.07*dt); G.cityHp -= 18*dt;
+      if (Math.random() < dt*6) G.fx.push({ kind:'spark', x:p.x+Math.random()*30-15, y:p.y, t:0, life:0.8, color:'#7fffd4' });
+      if (p.hp >= p.max) p.retreat = false;
+    }
+  } else if (p.focus) {
+    if (dist(p,p.focus) > w.range*0.9) stepTo(p, p.focus, PLAYER_BASE.speed, dt);
+  } else if (p.move && stepTo(p, p.move, PLAYER_BASE.speed, dt)) p.move = null;
+
+  p.cd -= dt; if (p.cd > 0) return;
+  let t = p.focus && dist(p,p.focus) <= w.range ? p.focus : null;
+  if (!t) { let best = w.range; for (const e of G.enemies) { const d = dist(p,e); if (d <= best) { best = d; t = e; } } }
+  if (!t) return;
+  p.cd = w.cooldown / PLAYER_BASE.attackRate; p.dir = t.x > p.x ? 1 : -1;
+  if (w.melee) { hurtEnemy(t, w.dmg); G.fx.push({ kind:'slash', x:t.x, y:t.y, t:0, life:0.2 }); }
+  else shoot(p, t, w.dmg, w.projSpeed, 'stone');
+}
+function updateEnemy(e, dt) {
+  const p = G.player, def = e.def;
+  e.cd -= dt; e.hit -= dt;
+  const aggro = def.ranged ? def.range : 95;
+  if (p.hp > 0 && Math.hypot(p.x,p.y) > CFG.R && dist(e,p) < aggro) {   // درگیری با نگهبان
+    if (dist(e,p) > def.range) stepTo(e, p, def.speed, dt);
+    else if (e.cd <= 0) { e.cd = def.rate; e.dir = p.x > e.x ? 1 : -1; if (def.ranged) shoot(e, p, def.dmg, 300, 'arrow'); else hurtPlayer(def.dmg); }
+  } else if (e.i < e.pts.length) {
+    if (stepTo(e, e.pts[e.i], def.speed, dt)) e.i++;
+  } else if (dist(e, e.pts[e.pts.length-1]) > 6) {                       // بازگشت به دروازه پس از تعقیب
+    stepTo(e, e.pts[e.pts.length-1], def.speed, dt);
+  } else if (e.cd <= 0) {                                               // حمله به باروی پارسه
+    e.cd = def.rate; G.cityHp -= def.dmg;
+    G.fx.push({ kind:'spark', x:e.x*0.95, y:e.y*0.95, t:0, life:0.5, color:'#ff9f43' });
+  }
+}
+function useFarr() {
+  const a = ABILITIES.farr, p = G.player;
+  if (!running || p.hp <= 0 || profile.kills < a.needKills || G.farr.cd > 0) return;
+  G.farr.cd = a.cooldown; G.farr.active = a.duration;
+  for (const h of G.heroes) if (h.hp <= 0) h.hp = h.max * a.revivePct;   // زنده‌کردن قهرمان‌ها
+  toast('✨ فر کیانی ✨');
+}
+function update(dt) {
+  G.time += dt;
+  if (!G.queue.length) {
+    G.waveWait -= dt;
+    if (G.waveWait <= 0 || (!G.enemies.length && G.waveWait < 37)) { startWave(); G.waveWait = 40; G.spawnT = 1; }
+  } else if ((G.spawnT -= dt) <= 0) { spawn(G.queue.shift()); G.spawnT = 1.3; }
+  if ((G.surviveT += dt) >= ECONOMY.surviveEvery) {
+    G.surviveT = 0; profile.darik += ECONOMY.surviveDarik; profile.niyayesh += ECONOMY.surviveNiyayesh;
+    G.earned.darik += ECONOMY.surviveDarik; G.earned.niyayesh += ECONOMY.surviveNiyayesh;
+  }
+  const f = G.farr, a = ABILITIES.farr, p = G.player;
+  f.cd = Math.max(0, f.cd - dt);
+  if (f.active > 0 && p.hp > 0) {
+    const step = Math.min(dt, f.active); f.active -= step; p.hp = Math.min(p.max, p.hp + p.max*a.healPct*step/a.duration);
+    if (Math.random() < dt*10) G.fx.push({ kind:'spark', x:p.x+Math.random()*36-18, y:p.y, t:0, life:0.9, color:'#ffd54f' });
+  }
+  updatePlayer(dt);
+  for (const e of G.enemies) updateEnemy(e, dt);
+  for (const s of G.shots) {
+    if (stepTo(s, s.target, s.speed, dt)) {
+      s.done = true;
+      if (s.kind === 'arrow') hurtPlayer(s.dmg); else hurtEnemy(s.target, s.dmg);
+    }
+  }
+  G.shots = G.shots.filter(s => !s.done && (s.kind === 'arrow' || s.target.hp > 0));
+  G.enemies = G.enemies.filter(e => e.hp > 0);
+  for (const x of G.fx) x.t += dt;
+  G.fx = G.fx.filter(x => x.t < x.life);
+
+  if (G.cityHp <= 0) { G.cityHp = 0; gameOver('پارسه ویران شد'); }
+  else if (p.hp <= 0 && !G.heroes.some(h => h.hp > 0)) gameOver('نگهبان پارسه از پا افتاد');
+}
+
+/* ================= رسم هر فریم ================= */
+const fa = n => Math.floor(n).toLocaleString('fa-IR', { useGrouping:false });
+let indicators = [];
+function blit(s, x, y, dir = 1, bob = 0) {
+  const X = sx(x), Y = sy(y) - bob*zoom, w = s.w*zoom, h = s.h*zoom;
+  if (X < -w || X > W+w || Y < -20 || Y > H+h) return;
+  if (dir < 0) { ctx.save(); ctx.translate(X,0); ctx.scale(-1,1); ctx.drawImage(s.c, -w/2, Y - s.ay*zoom, w, h); ctx.restore(); }
+  else ctx.drawImage(s.c, X - w/2, Y - s.ay*zoom, w, h);
+}
+function shadow(x, y, r) { oval(ctx, sx(x), sy(y), r*zoom, r*zoom*0.45, '#0004', null); }
+function hpBar(x, y, up, ratio, color) {
+  const w = 34*zoom, X = sx(x)-w/2, Y = sy(y)-up*zoom;
+  ctx.fillStyle = '#000a'; ctx.fillRect(X,Y,w,4); ctx.fillStyle = color; ctx.fillRect(X,Y,w*Math.max(0,ratio),4);
+}
+function flame(x, y, t) {
+  const X = sx(x), Y = sy(y) - 50*zoom;
+  [['#d9481c',15,36],['#ff9f1c',10,27],['#ffe27a',5,16]].forEach(([c,w,h],i) => {
+    const k = 1 + Math.sin(t*9 + i*2)*0.15;
+    ctx.beginPath(); ctx.moveTo(X - w*zoom, Y);
+    ctx.quadraticCurveTo(X - w*zoom, Y - h*zoom*0.5, X + Math.sin(t*7+i)*4*zoom, Y - h*k*zoom);
+    ctx.quadraticCurveTo(X + w*zoom, Y - h*zoom*0.5, X + w*zoom, Y); ctx.fillStyle = c; ctx.fill();
+  });
+}
+function render(t) {
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle = '#b7a264'; ctx.fillRect(0,0,W,H);
+  ctx.drawImage(ground, sx(-CFG.MW/2), sy(-CFG.MH/2-CFG.PAD), CFG.MW*zoom, ground.height*zoom*CFG.K);
+  const p = G.player;
+  if (p.move && p.hp > 0 && !p.retreat) { ctx.save(); ctx.strokeStyle = '#f3c557'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(sx(p.move.x), sy(p.move.y), 14*zoom, 7*zoom, 0, 0, 7); ctx.stroke(); ctx.restore(); }
+  for (const e of G.enemies) shadow(e.x, e.y, e.def.look.horse ? 26 : 16);
+  if (p.hp > 0) {
+    shadow(p.x,p.y,18);
+    ctx.beginPath(); ctx.ellipse(sx(p.x), sy(p.y), 24*zoom, 12*zoom, 0, 0, 7); ctx.strokeStyle = G.farr.active > 0 ? '#ffd54f' : '#4fd1c5'; ctx.lineWidth = G.farr.active > 0 ? 4 : 2; ctx.stroke();
+  }
+  if (p.focus) { ctx.beginPath(); ctx.ellipse(sx(p.focus.x), sy(p.focus.y), 26*zoom, 13*zoom, 0, 0, 7); ctx.strokeStyle = '#ff3b30'; ctx.lineWidth = 3; ctx.stroke(); }
+
+  const list = props.map(o => ({ y:o.y, o }));
+  for (const e of G.enemies) list.push({ y:e.y, e });
+  list.push({ y:p.y, p });
+  list.sort((a,b) => a.y - b.y);
+  for (const it of list) {
+    if (it.o) { blit(it.o.s, it.o.x, it.o.y); if (it.o.s === SPR.altar) flame(it.o.x, it.o.y, t); }
+    else if (it.e) {
+      const e = it.e; if (e.hit > 0) ctx.globalAlpha = 0.55;
+      blit(SPR[e.type], e.x, e.y, e.dir, Math.abs(Math.sin(e.walk))*3); ctx.globalAlpha = 1;
+      if (e.hp < e.max) hpBar(e.x, e.y, 82, e.hp/e.max, '#e74c3c');
+    } else if (p.hp > 0) { blit(SPR.player, p.x, p.y, p.dir, Math.abs(Math.sin(p.walk))*4); hpBar(p.x, p.y, 82, p.hp/p.max, '#4fd1c5'); }
+    else { ctx.globalAlpha = 0.4; blit(SPR.player, p.x, p.y); ctx.globalAlpha = 1; }
+  }
+  for (const s of G.shots) {
+    const total = Math.hypot(s.target.x-s.x0, s.target.y-s.y0) || 1, k = Math.min(1, Math.hypot(s.x-s.x0, s.y-s.y0)/total);
+    const X = sx(s.x), Y = sy(s.y) - (34 + Math.sin(k*Math.PI)*40)*zoom;
+    if (s.kind === 'stone') oval(ctx, X, Y, Math.max(2.5,6*zoom), Math.max(2.5,6*zoom), '#cfcac0');
+    else { const a = Math.atan2(sy(s.target.y)-sy(s.y), sx(s.target.x)-sx(s.x)); line(ctx, X, Y, X-Math.cos(a)*24*zoom, Y-Math.sin(a)*24*zoom, '#3a2313', 2); }
+  }
+  for (const f of G.fx) {
+    const k = f.t/f.life, X = sx(f.x), Y = sy(f.y); ctx.globalAlpha = 1-k;
+    if (f.kind === 'text') { ctx.font = 'bold 14px Tahoma'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffe27a'; ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.strokeText(f.text, X, Y-(70+40*k)*zoom); ctx.fillText(f.text, X, Y-(70+40*k)*zoom); }
+    else if (f.kind === 'dust') oval(ctx, X, Y-10*zoom, (12+30*k)*zoom, (8+14*k)*zoom, '#e8d9b0', null);
+    else if (f.kind === 'slash') { ctx.beginPath(); ctx.arc(X, Y-35*zoom, 22*zoom, -1+k*2, 1+k*2); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); }
+    else rosette(ctx, X, Y-(20+50*k)*zoom, 9*zoom, f.color, '#fff');
+    ctx.globalAlpha = 1;
+  }
+  drawIndicators();
+}
+function drawIndicators() {              // هشدار حمله‌ی خارج از دید
+  indicators = [];
+  const top = 110, bot = H-90;
+  PATHS.forEach((_, i) => {
+    const off = G.enemies.filter(e => e.path === i && (sx(e.x) < 0 || sx(e.x) > W || sy(e.y) < top-20 || sy(e.y) > bot+20));
+    if (!off.length) return;
+    const e = off.reduce((a,b) => Math.hypot(a.x,a.y) < Math.hypot(b.x,b.y) ? a : b);
+    const X = Math.max(26, Math.min(W-26, sx(e.x))), Y = Math.max(top, Math.min(bot, sy(e.y)));
+    poly(ctx, [[X,Y-20],[X+20,Y],[X,Y+20],[X-20,Y]], '#b3261e', '#f3c557');
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 14px Tahoma'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(fa(off.length), X, Y); ctx.textBaseline = 'alphabetic';
+    indicators.push({ X, Y, x:e.x, y:e.y });
+  });
+}
+
+/* ================= رابط کاربری ================= */
+const $ = id => document.getElementById(id);
+let toastTimer;
+function toast(s) { const el = $('toast'); el.textContent = s; el.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.opacity = 0, 2200); }
+function hud() {
+  const p = G.player, a = ABILITIES.farr, locked = profile.kills < a.needKills;
+  $('cityFill').style.width = (100*G.cityHp/CFG.CITY_HP) + '%';
+  $('hpFill').style.width = (100*p.hp/p.max) + '%';
+  $('wave').textContent = '⚔️ موج ' + fa(G.wave);
+  $('darik').textContent = '🪙 دَریک ' + fa(profile.darik);
+  $('niyayesh').textContent = '🔥 نیایش ' + fa(profile.niyayesh);
+  $('farrTxt').textContent = locked ? '🔒 فر کیانی ' + fa(profile.kills) + '/' + fa(a.needKills) : G.farr.cd > 0 ? 'فر کیانی ' + fa(Math.ceil(G.farr.cd)) : '✨ فر کیانی';
+  $('farrCd').style.width = (100*G.farr.cd/a.cooldown) + '%';
+  $('farrBtn').disabled = locked || G.farr.cd > 0 || p.hp <= 0;
+  $('retreatBtn').disabled = p.hp <= 0 || (!p.retreat && p.hp >= p.max*0.5);
+  $('retreatBtn').textContent = p.retreat ? '✋ بس است' : '🛡️ عقب‌نشینی و شفا';
+}
+function gameOver(reason) {
+  running = false;
+  try { tg.HapticFeedback.notificationOccurred('error'); } catch (e) {}
+  $('msg').innerHTML = `<b>${reason}</b><br>موج ${fa(G.wave)} — ${fa(G.earned.kills)} دشمن<br>🪙 ${fa(G.earned.darik)} دریک — 🔥 ${fa(G.earned.niyayesh)} نیایش`;
+  setTimeout(() => $('overlay').hidden = false, 500);
+}
+function startRun() { newRun(); cam.x = 0; cam.y = 30; setZoom(1); $('overlay').hidden = true; $('home').hidden = true; running = true; }
+function drawHome() {
+  if ($('home').hidden) return;
+  $('wallet').textContent = '🪙 دریک ' + fa(profile.darik) + ' — 🔥 نیایش ' + fa(profile.niyayesh);
+  const c = $('heroCv'), w = c.clientWidth, h = c.clientHeight, g = c.getContext('2d');
+  c.width = w*DPR; c.height = h*DPR; g.setTransform(DPR,0,0,DPR,0,0); g.lineJoin = 'round';
+  const k = Math.min(w/150, h/105), y = h*0.78;
+  oval(g,w/2,y+10*k,54*k,17*k,'#8d6f45'); oval(g,w/2,y+4*k,54*k,17*k,'#e3cd9b');
+  rosette(g,w/2,y+4*k,15*k,'#1d5f8a','#c0392b'); oval(g,w/2,y+3*k,18*k,6*k,'#0004',null);
+  g.save(); g.translate(w/2,y+2*k); g.scale(k,k); drawPlayer(g); g.restore();
+}
+$('startBtn').onclick = startRun; $('playBtn').onclick = startRun;
+$('menuBtn').onclick = () => { $('overlay').hidden = true; $('home').hidden = false; drawHome(); };
+document.querySelectorAll('[data-lock]').forEach(b => b.onclick = () => toast('🔒 ' + b.dataset.lock + ' به‌زودی باز می‌شود'));
+$('farrBtn').onclick = useFarr;
+$('retreatBtn').onclick = () => { const p = G.player; p.retreat = !p.retreat; p.focus = null; p.move = null; };
+$('homeBtn').onclick = () => { cam.x = G.player.x; cam.y = G.player.y; clampCam(); };
+
+/* ================= لمس: کشیدن ≠ فرمان ================= */
+const pts = new Map(); let gesture = false, start = null, pinch = 0;
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  if (pts.size === 1) { gesture = false; start = { x:e.clientX, y:e.clientY, t:performance.now() }; }
+  else { gesture = true; const [a,b] = [...pts.values()]; pinch = Math.hypot(a.x-b.x, a.y-b.y); }
+});
+cv.addEventListener('pointermove', e => {
+  const q = pts.get(e.pointerId); if (!q) return;
+  const dx = e.clientX - q.x, dy = e.clientY - q.y; q.x = e.clientX; q.y = e.clientY;
+  if (pts.size >= 2) {
+    const [a,b] = [...pts.values()], d = Math.hypot(a.x-b.x, a.y-b.y);
+    if (pinch > 0 && d > 0) setZoom(zf * d/pinch); pinch = d; return;
+  }
+  if (!gesture && Math.hypot(e.clientX-start.x, e.clientY-start.y) < 10) return;
+  gesture = true; cam.x -= dx/zoom; cam.y -= dy/(zoom*CFG.K); clampCam();
+});
+function release(e) {
+  if (!pts.delete(e.pointerId) || pts.size) return;
+  if (e.type === 'pointerup' && !gesture && performance.now() - start.t < 500) tap(e.clientX, e.clientY);
+}
+cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
+function tap(x, y) {
+  if (!running) return;
+  const ind = indicators.find(i => Math.hypot(i.X-x, i.Y-y) < 28);
+  if (ind) { cam.x = ind.x; cam.y = ind.y; clampCam(); return; }
+  let hit = null, best = 30;
+  for (const e of G.enemies) { const d = Math.hypot(sx(e.x)-x, sy(e.y)-30*zoom-y); if (d < best) { best = d; hit = e; } }
+  if (hit) {                                   // نزدیک‌ترین از میان نگهبان و قهرمان‌ها
+    const who = [G.player, ...G.heroes].filter(u => u.hp > 0).sort((a,b) => dist(a,hit)-dist(b,hit))[0];
+    if (who) { who.focus = hit; who.retreat = false; who.move = null; }
+  } else if (G.player.hp > 0) {
+    const p = G.player, hw = CFG.MW/2-60, hh = CFG.MH/2-40;
+    p.move = { x:Math.max(-hw, Math.min(hw, wx(x))), y:Math.max(-hh, Math.min(hh, wy(y))) }; p.focus = null; p.retreat = false;
+  }
+}
+
+/* ================= حلقه‌ی اصلی ================= */
+buildArt(); newRun(); resize(); addEventListener('resize', () => { resize(); drawHome(); });
+let last = performance.now(), hudT = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now-last)/1000); last = now;
+  if (running && !document.hidden) update(dt);
+  if ($('home').hidden) render(now/1000);
+  if ((hudT += dt) > 0.1) { hudT = 0; hud(); }
+  requestAnimationFrame(frame);
+}
+hud(); drawHome(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
