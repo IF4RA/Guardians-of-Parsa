@@ -44,11 +44,19 @@ nav .on{background:#2c4a7c;color:#f3c557}
 #menuBtn{margin-top:8px;width:100%;padding:10px;background:none;border:1px solid #d4a63a;border-radius:10px}
 #exitBtn{position:fixed;top:calc(94px + env(safe-area-inset-top));left:8px;padding:6px 12px;font-size:13px;font-weight:bold}
 #playerName{text-align:center;font-size:14px;margin-top:4px}
-#profileBox{position:fixed;inset:0;z-index:4;background:#0a1226dd;display:flex;align-items:flex-start;justify-content:center;padding:18vh 24px 0}
+#profileBox{position:fixed;inset:0;z-index:4;background:#0a1226dd;display:flex;align-items:flex-start;justify-content:center;padding:6vh 24px;overflow:auto}
 #profileBox .panel{width:100%;max-width:340px;padding:18px;text-align:center;line-height:2}
 #nameInput{width:100%;font:inherit;font-size:16px;text-align:center;padding:10px;border-radius:10px;border:1px solid #d4a63a;background:#0b1328;color:inherit;user-select:text;-webkit-user-select:text}
 #profileBox button{width:100%;margin-top:10px;padding:10px;border:1px solid #d4a63a;border-radius:10px;background:#8c2f1b}
 #playBtn:disabled{opacity:.6}
+#profileBtn{overflow:hidden;padding:0}
+.avatar{width:100%;height:100%;object-fit:cover}
+#photoPreview{width:80px;height:80px;border-radius:50%;object-fit:cover;border:2px solid #d4a63a;margin:6px auto;display:block}
+#boardBtn{margin:6px auto 0;padding:6px 16px;font-size:13px}
+#boardBox{position:fixed;inset:0;z-index:4;background:#0a1226ee;display:flex;align-items:center;justify-content:center;padding:24px}
+#boardBox .panel{width:100%;max-width:340px;max-height:80vh;display:flex;flex-direction:column;padding:14px;text-align:center}
+#boardList{overflow:auto;line-height:2.2;font-size:13px;margin:8px 0}
+#boardBox button{padding:10px;border:1px solid #d4a63a;border-radius:10px;background:#8c2f1b}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -62,7 +70,6 @@ nav .on{background:#2c4a7c;color:#f3c557}
 <div id="toast"></div>
 <div id="actions">
   <button class="panel" id="farrBtn"><span id="farrTxt"></span><span id="farrCd"></span></button>
-  <button class="panel" id="retreatBtn">🛡️ عقب‌نشینی و شفا</button>
   <button class="panel" id="homeBtn">🎯 نگهبان</button>
 </div>
 <div id="home">
@@ -73,6 +80,7 @@ nav .on{background:#2c4a7c;color:#f3c557}
   </div>
   <h1>نگهبان پارسه</h1>
   <div id="playerName"></div>
+  <button class="panel" id="boardBtn" hidden>🏆 جدول رتبه‌بندی</button>
   <canvas id="heroCv"></canvas>
   <button id="playBtn" disabled>در حال بارگیری…</button>
   <nav>
@@ -83,10 +91,19 @@ nav .on{background:#2c4a7c;color:#f3c557}
 </div>
 <button class="panel" id="exitBtn" hidden>✕ خروج</button>
 <div id="profileBox" hidden><div class="panel">
+  <img id="photoPreview" alt="" hidden>
+  <input type="file" id="photoInput" accept="image/*" hidden>
+  <button id="photoPick">تغییر عکس</button>
+  <button id="photoReset">استفاده از عکس تلگرام</button>
   <div>نام تو در بازی</div>
   <input id="nameInput" maxlength="24" autocomplete="off">
   <button id="nameSave">ذخیره</button>
   <button id="nameReset">استفاده از نام تلگرام</button>
+</div></div>
+<div id="boardBox" hidden><div class="panel">
+  <b>🏆 جدول رتبه‌بندی</b>
+  <div id="boardList"></div>
+  <button id="boardClose">بستن</button>
 </div></div>
 <div id="overlay" hidden><div class="panel">
   <h1>نگهبان پارسه</h1>
@@ -123,7 +140,7 @@ const ENEMIES = {
 const FACTIONS = { qadisiyyah:{ name:'سپاه قادسیه', enemies:['spearman','archer','rider','heavy'] } };
 
 const ABILITIES = {
-  farr: { name:'فر کیانی', needKills:10, cooldown:120, duration:10, healPct:0.20, revivePct:0.20 }
+  farr: { name:'فر کیانی', needKills:10, cooldown:120, duration:10, healPct:0.20, speedPct:0.50, revivePct:0.20 }
 };
 
 // چهار راه ورود (نسبت به مرکز پارسه)
@@ -153,7 +170,7 @@ function newRun() {
     enemies:[], shots:[], fx:[], heroes:[],
     earned:{ darik:0, niyayesh:0, kills:0 },
     farr:{ cd:0, active:0 },
-    player:{ x:0, y:470, hp:PLAYER_BASE.hp, max:PLAYER_BASE.hp, cd:0, move:null, focus:null, retreat:false, dir:1, walk:0 }
+    player:{ x:0, y:470, hp:PLAYER_BASE.hp, max:PLAYER_BASE.hp, cd:0, move:null, focus:null, dir:1, walk:0 }
   };
 }
 
@@ -382,7 +399,7 @@ function hurtEnemy(e, dmg) {
 }
 function hurtPlayer(d) {
   const p = G.player; if (p.hp <= 0) return;
-  p.hp -= d; if (p.hp <= 0) { p.hp = 0; p.retreat = false; G.farr.active = 0; }
+  p.hp -= d; if (p.hp <= 0) { p.hp = 0; G.farr.active = 0; }
 }
 function shoot(from, target, dmg, speed, kind) {
   G.shots.push({ x:from.x, y:from.y, x0:from.x, y0:from.y, target, dmg, speed, kind });
@@ -391,17 +408,10 @@ function updatePlayer(dt) {
   const p = G.player, w = WEAPONS[profile.weapon];
   if (p.hp <= 0) return;
   if (p.focus && p.focus.hp <= 0) p.focus = null;
-  if (p.retreat) {
-    const d = Math.hypot(p.x,p.y);
-    if (d > CFG.R*0.8) stepTo(p, { x:p.x/d*CFG.R*0.75, y:p.y/d*CFG.R*0.75 }, PLAYER_BASE.speed, dt);
-    else {                                           // شفا به قیمت آسیب شهر
-      p.hp = Math.min(p.max, p.hp + p.max*0.07*dt); G.cityHp -= 18*dt;
-      if (Math.random() < dt*6) G.fx.push({ kind:'spark', x:p.x+Math.random()*30-15, y:p.y, t:0, life:0.8, color:'#7fffd4' });
-      if (p.hp >= p.max) p.retreat = false;
-    }
-  } else if (p.focus) {
-    if (dist(p,p.focus) > w.range*0.9) stepTo(p, p.focus, PLAYER_BASE.speed, dt);
-  } else if (p.move && stepTo(p, p.move, PLAYER_BASE.speed, dt)) p.move = null;
+  const speed = PLAYER_BASE.speed * (G.farr.active > 0 ? 1 + ABILITIES.farr.speedPct : 1);
+  if (p.focus) {
+    if (dist(p,p.focus) > w.range*0.9) stepTo(p, p.focus, speed, dt);
+  } else if (p.move && stepTo(p, p.move, speed, dt)) p.move = null;
 
   p.cd -= dt; if (p.cd > 0) return;
   let t = p.focus && dist(p,p.focus) <= w.range ? p.focus : null;
@@ -495,7 +505,7 @@ function render(t) {
   ctx.fillStyle = '#b7a264'; ctx.fillRect(0,0,W,H);
   ctx.drawImage(ground, sx(-CFG.MW/2), sy(-CFG.MH/2-CFG.PAD), CFG.MW*zoom, ground.height*zoom*CFG.K);
   const p = G.player;
-  if (p.move && p.hp > 0 && !p.retreat) { ctx.save(); ctx.strokeStyle = '#f3c557'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(sx(p.move.x), sy(p.move.y), 14*zoom, 7*zoom, 0, 0, 7); ctx.stroke(); ctx.restore(); }
+  if (p.move && p.hp > 0) { ctx.save(); ctx.strokeStyle = '#f3c557'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(sx(p.move.x), sy(p.move.y), 14*zoom, 7*zoom, 0, 0, 7); ctx.stroke(); ctx.restore(); }
   for (const e of G.enemies) shadow(e.x, e.y, e.def.look.horse ? 26 : 16);
   if (p.hp > 0) {
     shadow(p.x,p.y,18);
@@ -560,11 +570,9 @@ function hud() {
   $('farrTxt').textContent = locked ? '🔒 فر کیانی ' + fa(profile.kills) + '/' + fa(a.needKills) : G.farr.cd > 0 ? 'فر کیانی ' + fa(Math.ceil(G.farr.cd)) : '✨ فر کیانی';
   $('farrCd').style.width = (100*G.farr.cd/a.cooldown) + '%';
   $('farrBtn').disabled = locked || G.farr.cd > 0 || p.hp <= 0;
-  $('retreatBtn').disabled = p.hp <= 0 || (!p.retreat && p.hp >= p.max*0.5);
-  $('retreatBtn').textContent = p.retreat ? '✋ بس است' : '🛡️ عقب‌نشینی و شفا';
 }
 function gameOver(reason) {
-  running = false; paused = false; save(); showExit(false);
+  running = false; paused = false; save(); submitScore(); showExit(false);
   $('startBtn').textContent = 'نبرد دوباره'; $('menuBtn').textContent = 'صفحه‌ی اصلی';
   try { tg.HapticFeedback.notificationOccurred('error'); } catch (e) {}
   $('msg').innerHTML = `<b>${reason}</b><br>موج ${fa(G.wave)} — ${fa(G.earned.kills)} دشمن<br>🪙 ${fa(G.earned.darik)} دریک — 🔥 ${fa(G.earned.niyayesh)} نیایش`;
@@ -586,7 +594,7 @@ $('startBtn').onclick = () => { if (paused) { paused = false; running = true; $(
 $('playBtn').onclick = startRun;
 $('menuBtn').onclick = goHome;
 $('exitBtn').onclick = askExit;
-function goHome() { running = false; paused = false; save(); showExit(false); $('overlay').hidden = true; $('home').hidden = false; drawHome(); }
+function goHome() { running = false; paused = false; save(); submitScore(); showExit(false); $('overlay').hidden = true; $('home').hidden = false; drawHome(); }
 function showExit(on) {
   $('exitBtn').hidden = !on;
   try { on ? tg.BackButton.show() : tg.BackButton.hide(); } catch (e) {}
@@ -625,7 +633,7 @@ function save() {
   const sent = snapshot();
   try { cloud.setItem(SAVE_KEY, text, err => { if (!err) lastSaved = sent; }); } catch (e) {}
 }
-function ready() { $('playBtn').disabled = false; $('playBtn').textContent = 'آغاز'; drawHome(); }
+function ready() { $('playBtn').disabled = false; $('playBtn').textContent = 'آغاز'; drawHome(); submitScore(); }
 function loadCloud() {
   if (!cloud || cloudOk) return;
   try {
@@ -643,14 +651,74 @@ function loadSave() {
 setInterval(save, 10000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 addEventListener('pagehide', save);
-function setName(n) { profile.nick = n.trim().slice(0,24); save(); $('profileBox').hidden = true; drawHome(); }
+function setName(n) { profile.nick = n.trim().slice(0,24); save(); submitScore(true); $('profileBox').hidden = true; drawHome(); }
+
+/* عکس پروفایل: عکس تلگرام، یا عکس کوچک‌شده‌ی انتخابی کاربر */
+const PHOTO_KEY = 'parseh_photo';
+let customPhoto = '';
+function showPhoto() {
+  const src = customPhoto || (tgUser && tgUser.photo_url) || '';
+  const btn = $('profileBtn'), pre = $('photoPreview');
+  pre.hidden = !src; if (src) pre.src = src;
+  btn.textContent = '👤';
+  if (!src) return;
+  const img = new Image(); img.className = 'avatar'; img.alt = '';
+  img.onload = () => btn.replaceChildren(img); img.src = src;
+}
+function setPhoto(data) {
+  customPhoto = data;
+  try { localStorage.setItem(LOCAL_KEY + '_photo', data); } catch (e) {}
+  try { if (cloud) cloud.setItem(PHOTO_KEY, data); } catch (e) {}
+  showPhoto();
+}
+function loadPhoto() {
+  try { customPhoto = localStorage.getItem(LOCAL_KEY + '_photo') || ''; } catch (e) {}
+  showPhoto();
+  try { if (cloud) cloud.getItem(PHOTO_KEY, (err, v) => { if (!err && typeof v === 'string') { if (v.startsWith('data:image/') || (!v && !customPhoto)) customPhoto = v; showPhoto(); } }); } catch (e) {}
+}
+$('photoPick').onclick = () => $('photoInput').click();
+$('photoReset').onclick = () => setPhoto('');
+$('photoInput').onchange = e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {                       // برش مربعی و فشرده‌سازی تا سقف CloudStorage
+    const c = document.createElement('canvas'), g = c.getContext('2d'), m = Math.min(img.width, img.height);
+    let size = 96, q = 0.7, data;
+    do {
+      c.width = c.height = size;
+      g.drawImage(img, (img.width-m)/2, (img.height-m)/2, m, m, 0, 0, size, size);
+      data = c.toDataURL('image/jpeg', q); size -= 8; q -= 0.05;
+    } while (data.length > 4000 && size > 32);
+    URL.revokeObjectURL(url); setPhoto(data);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast('این عکس باز نشد'); };
+  img.src = url;
+};
+
+/* جدول رتبه‌بندی (فقط مدیر می‌بیند؛ سرور تعیین می‌کند) */
+const api = (route, extra) => fetch('/api/' + route, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ initData:tg.initData, ...extra }) })
+  .then(r => r.ok ? r.json() : Promise.reject(r.status));
+let lastScore = '';
+function submitScore(force) {
+  if (!tgUser || !tg.initData) return;
+  const data = { wave:profile.bestWave, kills:profile.kills, name:playerName() };
+  const key = JSON.stringify(data); if (!force && key === lastScore) return;
+  api('score', data).then(r => { lastScore = key; $('boardBtn').hidden = !r.admin; }).catch(() => {});
+}
+$('boardBtn').onclick = () => {
+  const list = $('boardList'); list.textContent = 'در حال بارگیری…'; $('boardBox').hidden = false;
+  api('board').then(r => {
+    list.replaceChildren(...r.rows.map((x,i) => { const d = document.createElement('div'); d.textContent = fa(i+1) + '. ' + x.name + ' — موج ' + fa(x.wave) + ' — ' + fa(x.kills) + ' دشمن'; return d; }));
+    if (!r.rows.length) list.textContent = 'هنوز امتیازی ثبت نشده';
+  }).catch(() => list.textContent = 'جدول در دسترس نیست');
+};
+$('boardClose').onclick = () => $('boardBox').hidden = true;
 $('profileBtn').onclick = () => { $('nameInput').value = playerName(); $('profileBox').hidden = false; };
 $('nameSave').onclick = () => setName($('nameInput').value);
 $('nameReset').onclick = () => setName('');
 $('profileBox').onclick = e => { if (e.target === $('profileBox')) $('profileBox').hidden = true; };
 document.querySelectorAll('[data-lock]').forEach(b => b.onclick = () => toast('🔒 ' + b.dataset.lock + ' به‌زودی باز می‌شود'));
 $('farrBtn').onclick = useFarr;
-$('retreatBtn').onclick = () => { const p = G.player; p.retreat = !p.retreat; p.focus = null; p.move = null; };
 $('homeBtn').onclick = () => { cam.x = G.player.x; cam.y = G.player.y; clampCam(); };
 
 /* ================= لمس: کشیدن ≠ فرمان ================= */
@@ -683,10 +751,10 @@ function tap(x, y) {
   for (const e of G.enemies) { const d = Math.hypot(sx(e.x)-x, sy(e.y)-30*zoom-y); if (d < best) { best = d; hit = e; } }
   if (hit) {                                   // نزدیک‌ترین از میان نگهبان و قهرمان‌ها
     const who = [G.player, ...G.heroes].filter(u => u.hp > 0).sort((a,b) => dist(a,hit)-dist(b,hit))[0];
-    if (who) { who.focus = hit; who.retreat = false; who.move = null; }
+    if (who) { who.focus = hit; who.move = null; }
   } else if (G.player.hp > 0) {
     const p = G.player, hw = CFG.MW/2-60, hh = CFG.MH/2-40;
-    p.move = { x:Math.max(-hw, Math.min(hw, wx(x))), y:Math.max(-hh, Math.min(hh, wy(y))) }; p.focus = null; p.retreat = false;
+    p.move = { x:Math.max(-hw, Math.min(hw, wx(x))), y:Math.max(-hh, Math.min(hh, wy(y))) }; p.focus = null;
   }
 }
 
@@ -700,7 +768,7 @@ function frame(now) {
   if ((hudT += dt) > 0.1) { hudT = 0; hud(); }
   requestAnimationFrame(frame);
 }
-hud(); drawHome(); loadSave(); requestAnimationFrame(frame);
+hud(); drawHome(); loadSave(); loadPhoto(); requestAnimationFrame(frame);
 </script>
 </body>
 </html>
