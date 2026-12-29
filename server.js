@@ -3,11 +3,31 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 
 const PORT = process.env.PORT || 3000;
 const BOT_TOKEN = process.env.BOT_TOKEN || '';
 const ADMIN_ID = String(process.env.ADMIN_ID || '');
-const page = fs.readFileSync(path.join(__dirname, 'index.html'));
+
+/* ---------- فایل‌های بازی: فقط همین‌ها تحویل داده می‌شوند (هنگام شروع در حافظه خوانده می‌شوند) ---------- */
+const TYPES = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.json':'application/json; charset=utf-8',
+  '.glb':'model/gltf-binary', '.gltf':'model/gltf+json', '.bin':'application/octet-stream', '.png':'image/png', '.jpg':'image/jpeg',
+  '.webp':'image/webp', '.txt':'text/plain; charset=utf-8' };
+const files = new Map();
+function addFile(rel) {
+  const type = TYPES[path.extname(rel).toLowerCase()];
+  if (!type) return;
+  const body = fs.readFileSync(path.join(__dirname, rel));
+  files.set('/' + rel, { type, body, gz: /png|jpe?g|webp/.test(type) ? null : zlib.gzipSync(body),
+    etag: '"' + crypto.createHash('sha1').update(body).digest('hex').slice(0, 16) + '"' });
+}
+function addDir(dir) {
+  for (const e of fs.readdirSync(path.join(__dirname, dir), { withFileTypes: true })) {
+    if (e.isDirectory()) addDir(dir + '/' + e.name); else if (e.isFile()) addFile(dir + '/' + e.name);
+  }
+}
+addFile('index.html'); addFile('view.js'); addDir('vendor'); addDir('models');
+files.set('/', files.get('/index.html'));
 
 /* ---------- ذخیره: Postgres اگر DATABASE_URL باشد، وگرنه فایل ---------- */
 function fileStore() {
@@ -96,7 +116,14 @@ http.createServer((req, res) => {
     });
     return;
   }
-  if (url !== '/' && url !== '/index.html') { res.writeHead(404); return res.end('Not found'); }
-  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-  res.end(page);
+  const file = files.get(url);
+  if (!file || (req.method !== 'GET' && req.method !== 'HEAD')) { res.writeHead(404); return res.end('Not found'); }
+  const head = { 'Content-Type': file.type, 'Cache-Control': 'no-cache', ETag: file.etag, Vary: 'Accept-Encoding' };
+  if ((req.headers['if-none-match'] || '').replace('W/', '') === file.etag) { res.writeHead(304, head); return res.end(); }
+  const zip = file.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  if (zip) head['Content-Encoding'] = 'gzip';
+  const out = zip ? file.gz : file.body;
+  head['Content-Length'] = out.length;
+  res.writeHead(200, head);
+  res.end(req.method === 'HEAD' ? undefined : out);
 }).listen(PORT, '0.0.0.0', () => console.log('Parseh listening on ' + PORT));
