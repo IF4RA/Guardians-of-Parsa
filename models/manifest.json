@@ -1,5 +1,6 @@
 {
   "ground":   { "file": "ground.js" },
+  "clouds":   { "file": "clouds.js" },
   "parseh":   { "file": "parseh.js" },
   "player":   { "file": "player.js",   "height": 72 },
   "spearman": { "file": "spearman.js", "height": 72 },

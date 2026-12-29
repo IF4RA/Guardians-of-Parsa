@@ -6,8 +6,8 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 
 const PORT = process.env.PORT || 3000;
-const BOT_TOKEN = process.env.BOT_TOKEN || '';
-const ADMIN_ID = String(process.env.ADMIN_ID || '');
+const BOT_TOKEN = String(process.env.BOT_TOKEN || '').trim();           // فاصله‌ی اضافه هنگام چسباندن روی گوشی
+const ADMIN_ID = String(process.env.ADMIN_ID || '').trim();
 
 /* ---------- فایل‌های بازی: فقط همین‌ها تحویل داده می‌شوند (هنگام شروع در حافظه خوانده می‌شوند) ---------- */
 const TYPES = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.json':'application/json; charset=utf-8',
@@ -92,7 +92,7 @@ async function api(route, body, res) {
     const old = await store.get(id), now = Date.now();
     // رد امتیازهای غیرممکن: بیش از ۵ کشته در ثانیه نمی‌شود
     if (old && kills - old.kills > (now - old.seen) / 1000 * 5 + 300) return json(res, 400, { error: 'impossible score' });
-    const name = String(body.name || [user.first_name, user.last_name].filter(Boolean).join(' ')).slice(0, 24);
+    const name = String(body.name || [user.first_name, user.last_name].filter(Boolean).join(' ')).slice(0, 15);
     await store.put({ id, name, wave: Math.max(wave, old ? old.wave : 0), kills: Math.max(kills, old ? old.kills : 0), seen: now });
     return json(res, 200, { ok: true, admin });
   }
@@ -116,6 +116,7 @@ http.createServer((req, res) => {
     });
     return;
   }
+  if (url === '/api/status') return storeReady.then(s => json(res, 200, { botToken: !!BOT_TOKEN, adminId: !!ADMIN_ID, store: s.kind }));
   const file = files.get(url);
   if (!file || (req.method !== 'GET' && req.method !== 'HEAD')) { res.writeHead(404); return res.end('Not found'); }
   const head = { 'Content-Type': file.type, 'Cache-Control': 'no-cache', ETag: file.etag, Vary: 'Accept-Encoding' };
@@ -126,4 +127,4 @@ http.createServer((req, res) => {
   head['Content-Length'] = out.length;
   res.writeHead(200, head);
   res.end(req.method === 'HEAD' ? undefined : out);
-}).listen(PORT, '0.0.0.0', () => console.log('Parseh listening on ' + PORT));
+}).listen(PORT, '0.0.0.0', () => console.log('Parseh listening on ' + PORT + (BOT_TOKEN ? '' : ' | BOT_TOKEN not set') + (ADMIN_ID ? '' : ' | ADMIN_ID not set')));

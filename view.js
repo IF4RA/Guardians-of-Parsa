@@ -17,7 +17,7 @@ async function loadModel(id, def) {
     const url = new URL('models/' + def.file, document.baseURI).href;
     if (def.file.endsWith('.js')) {
       const make = (await import(url)).default;
-      obj = make({ R:CFG.R, MW:CFG.MW, MH:CFG.MH, PAD:CFG.PAD, paths:PATHS });
+      obj = make({ R:CFG.R, EDGE:CFG.EDGE, gates:CFG.GATES });
     } else {
       const gltf = await new THREE.GLTFLoader().loadAsync(url);
       const inner = gltf.scene; clips = gltf.animations;
@@ -53,7 +53,7 @@ function instance(id) {
 function initView() {
   renderer = new THREE.WebGLRenderer({ canvas:cv, antialias:true, powerPreference:'high-performance' });
   renderer.shadowMap.enabled = true;
-  scene = new THREE.Scene(); scene.background = new THREE.Color('#b7a264');
+  scene = new THREE.Scene(); scene.background = new THREE.Color('#dfe6ea');
   camera = new THREE.PerspectiveCamera(FOV, 1, 10, 30000); camera.rotation.order = 'YXZ';
   scene.add(new THREE.HemisphereLight(0xfff4dc, 0x6b5a3a, 1.9));
   sun = new THREE.DirectionalLight(0xfff0d0, 1.7);
@@ -70,7 +70,12 @@ function initView() {
   resize();
 }
 function addScenery() {
-  for (const id of ['ground', 'parseh']) { parts[id] = instance(id); scene.add(parts[id].obj); parts[id].src = models[id].obj; }
+  for (const id of ['ground', 'parseh', 'clouds']) {
+    const m = models[id]; if (!m) continue;
+    parts[id] = { obj:m.obj, mixer:null };
+    if (m.clips.length) { parts[id].mixer = new THREE.AnimationMixer(m.obj); parts[id].mixer.clipAction(m.clips[0]).play(); }
+    scene.add(m.obj);
+  }
 }
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
@@ -81,23 +86,23 @@ function resize() {
 
 /* ---------- دوربین ---------- */
 function setZoom(f) {
-  zf = Math.max(0.75, Math.min(2.8, f));
-  zoom = 0.7 * Math.min(W, H * 0.65) / (2 * CFG.R) * zf;   // در زوم اولیه شهر ۷۰٪ عرض صفحه
+  zf = Math.max(0.5, Math.min(2.8, f));
+  zoom = 0.7 * Math.min(W, H * 0.65) / CFG.VIEW * zf;     // در کمترین زوم کل شهر ۷۰٪ عرض صفحه
   updateCamera();
 }
 function updateCamera() {
-  cam.x = Math.max(-CFG.MW / 2, Math.min(CFG.MW / 2, cam.x));
-  cam.y = Math.max(-CFG.MH / 2, Math.min(CFG.MH / 2, cam.y));
+  const far = Math.hypot(cam.x, cam.y), lim = CFG.EDGE - 100;
+  if (far > lim) { cam.x *= lim / far; cam.y *= lim / far; }
   const d = H / zoom / (2 * Math.tan(FOV * Math.PI / 360)), s = Math.sin(cam.tilt);
   camera.position.set(cam.x + d * s * Math.sin(cam.yaw), d * Math.cos(cam.tilt), cam.y + d * s * Math.cos(cam.yaw));
   camera.rotation.set(cam.tilt - Math.PI / 2, cam.yaw, 0);
   camera.near = d * 0.15; camera.far = d * 5; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   // محدوده‌ی سایه متناسب با دید
-  const span = Math.min(1900, Math.max(W, H) / zoom * 0.65), sc = sun.shadow.camera;
-  sun.target.position.set(cam.x, 0, cam.y); sun.position.set(cam.x - 900, 1500, cam.y + 550);
-  sc.left = sc.bottom = -span; sc.right = sc.top = span; sc.near = 200; sc.far = 4500; sc.updateProjectionMatrix();
+  const span = Math.min(2600, Math.max(W, H) / zoom * 0.65), sc = sun.shadow.camera;
+  sun.target.position.set(cam.x, 0, cam.y); sun.position.set(cam.x - 1500, 2500, cam.y + 900);
+  sc.left = sc.bottom = -span; sc.right = sc.top = span; sc.near = 100; sc.far = 6500; sc.updateProjectionMatrix();
 }
-function resetView() { cam.x = 0; cam.y = 30; cam.yaw = 0; cam.tilt = 0; setZoom(1); }
+function resetView() { cam.x = 0; cam.y = 420; cam.yaw = 0; cam.tilt = 0; setZoom(1); }
 function lookAt(x, y) { cam.x = x; cam.y = y; updateCamera(); }
 
 const v3 = () => new THREE.Vector3();
@@ -115,7 +120,7 @@ function toGround(X, Y) {
 }
 
 /* ---------- رسم ---------- */
-const groundY = (x, y) => Math.hypot(x, y) < CFG.R + 10 ? 3.5 : 0;
+const groundY = (x, y) => Math.hypot(x, y) < CFG.R + 20 ? 7 : 0;
 function actor(key, id) {
   let a = actors.get(key);
   if (!a || a.id !== id) {
@@ -154,7 +159,7 @@ function render(t) {
   for (const s of G.shots) {
     const a = actor(s, s.kind), total = Math.hypot(s.target.x - s.x0, s.target.y - s.y0) || 1;
     const k = Math.min(1, Math.hypot(s.x - s.x0, s.y - s.y0) / total);
-    a.obj.position.set(s.x, 45 + Math.sin(k * Math.PI) * 40, s.y);
+    a.obj.position.set(s.x, 60 + Math.sin(k * Math.PI) * 90, s.y);   // از روی دیوار رد شود
     a.obj.rotation.set(-Math.cos(k * Math.PI) * .5, Math.atan2(s.target.x - s.x, s.target.y - s.y), 0, 'YXZ');
     a.obj.scale.setScalar(CHAR);
   }
@@ -165,9 +170,10 @@ function render(t) {
   rings.me.scale.setScalar(G.farr.active > 0 ? 1.2 + Math.sin(t * 8) * .08 : 1);
   setRing(rings.move, !!p.move && p.hp > 0, p.move);
   setRing(rings.focus, !!p.focus && p.focus.hp > 0, p.focus);
-  const city = parts.parseh;
-  if (city && city.src.userData.update) { city.src.userData.update(t); syncFlames(city); }
-  if (city && city.mixer) city.mixer.update(dt);
+  for (const part of Object.values(parts)) {
+    if (part.obj.userData.update) part.obj.userData.update(t);
+    if (part.mixer) part.mixer.update(dt);
+  }
   renderer.render(scene, camera);
 
   /* لایه‌ی دوبعدی: نوار جان، جلوه‌ها و نشانگرها */
@@ -196,16 +202,13 @@ function render(t) {
   }
   drawIndicators();
 }
-function syncFlames(city) {                                 // شعله‌ی نسخه‌ی کپی‌شده هم‌گام با الگو
-  const from = city.src.children, to = city.obj.children;
-  for (let i = 2; i < from.length; i++) { to[i].scale.copy(from[i].scale); to[i].rotation.copy(from[i].rotation); }
-}
 function drawIndicators() {              // هشدار حمله‌ی خارج از دید
   indicators = [];
-  const top = 110, bot = H - 90;
-  PATHS.forEach((_, i) => {
+  const top = 150, bot = H - 90;
+  const sector = e => Math.round(Math.atan2(e.y, e.x) / (Math.PI / 4) + 8) % 8;
+  [0, 1, 2, 3, 4, 5, 6, 7].forEach(i => {
     const off = G.enemies.filter(e => {
-      if (e.path !== i) return false;
+      if (sector(e) !== i) return false;
       const [X, Y] = toScreen(e.x, e.y, 30); return X < 0 || X > W || Y < top - 20 || Y > bot + 20;
     });
     if (!off.length) return;
@@ -221,7 +224,13 @@ function drawIndicators() {              // هشدار حمله‌ی خارج ا
 }
 
 /* ---------- شخصیت سه‌بعدی در صفحه‌ی ورودی ---------- */
-let home = null;
+let home = null, homeAng = 0;
+{
+  const c = document.getElementById('heroCv'); let px = null;
+  c.addEventListener('pointerdown', e => { px = e.clientX; try { c.setPointerCapture(e.pointerId); } catch (err) {} });
+  c.addEventListener('pointermove', e => { if (px === null) return; homeAng += (e.clientX - px) * 0.012; px = e.clientX; });
+  const end = () => { px = null; }; c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+}
 function renderHome(t) {
   const c = document.getElementById('heroCv'), w = c.clientWidth, h = c.clientHeight;
   if (!models.player || !w || !h) return;
@@ -241,7 +250,7 @@ function renderHome(t) {
     home.cam.position.set(0, 30 + d * .42, d); home.cam.lookAt(0, 30, 0);
   }
   if (home.hero.mixer) home.hero.mixer.update(Math.min(.05, t - home.t));
-  home.t = t; home.hero.obj.rotation.y = Math.sin(t * .7) * .9;
+  home.t = t; home.hero.obj.rotation.y = homeAng;
   home.r.render(home.s, home.cam);
 }
 

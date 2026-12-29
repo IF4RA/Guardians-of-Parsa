@@ -51,6 +51,8 @@ nav .on{background:#2c4a7c;color:#f3c557}
 #nameInput{width:100%;font:inherit;font-size:16px;text-align:center;padding:10px;border-radius:10px;border:1px solid #d4a63a;background:#0b1328;color:inherit;user-select:text;-webkit-user-select:text}
 #profileBox button{width:100%;margin-top:10px;padding:10px;border:1px solid #d4a63a;border-radius:10px;background:#8c2f1b}
 #playBtn:disabled{opacity:.6}
+#heroCv{touch-action:none}
+#boardState{margin-top:10px;font-size:11px;opacity:.75}
 #profileBtn{overflow:hidden;padding:0}
 .avatar{width:100%;height:100%;object-fit:cover}
 #photoPreview{width:80px;height:80px;border-radius:50%;object-fit:cover;border:2px solid #d4a63a;margin:6px auto;display:block}
@@ -99,9 +101,10 @@ nav .on{background:#2c4a7c;color:#f3c557}
   <button id="photoPick">تغییر عکس</button>
   <button id="photoReset">استفاده از عکس تلگرام</button>
   <div>نام تو در بازی</div>
-  <input id="nameInput" maxlength="24" autocomplete="off">
+  <input id="nameInput" maxlength="15" autocomplete="off">
   <button id="nameSave">ذخیره</button>
   <button id="nameReset">استفاده از نام تلگرام</button>
+  <div id="boardState"></div>
 </div></div>
 <div id="boardBox" hidden><div class="panel">
   <b>🏆 جدول رتبه‌بندی</b>
@@ -123,10 +126,11 @@ const tg = window.Telegram && window.Telegram.WebApp;
 try { tg.ready(); tg.expand(); tg.disableVerticalSwipes(); tg.setHeaderColor('#1b2a4a'); } catch (e) {}
 
 /* ================= داده‌ها (برای افزودن محتوا فقط همین بخش) ================= */
-const CFG = { R:400, MW:1300, MH:1940, K:0.75, CITY_HP:1500, PAD:560 };   // PAD: منظره‌ی بیرون از محدوده‌ی بازی
+// R: شعاع دیوار، EDGE: لبه‌ی دشت باز (بیرونش ابر)، GATES: زاویه‌ی دروازه‌ها (شرق، جنوب، غرب، شمال)
+const CFG = { R:800, EDGE:1400, SPAWN:1420, CITY_HP:1500, VIEW:800, GATES:[0, Math.PI/2, Math.PI, Math.PI*1.5] };
 const ECONOMY = { surviveEvery:30, surviveDarik:6, surviveNiyayesh:2 };
 
-const PLAYER_BASE = { hp:120, speed:120, attackRate:1 };
+const PLAYER_BASE = { hp:120, speed:180, attackRate:1 };
 const WEAPONS = {
   stone: { name:'سنگ',   dmg:9,  range:180, cooldown:1.0, projSpeed:430, melee:false },
   knife: { name:'چاقو',  dmg:18, range:45,  cooldown:0.7, melee:true }   // خرید در مرحله‌ی ۲
@@ -144,18 +148,10 @@ const ABILITIES = {
   farr: { name:'فر کیانی', needKills:10, cooldown:120, duration:10, healPct:0.20, speedPct:0.50, revivePct:0.20 }
 };
 
-// چهار راه ورود (نسبت به مرکز پارسه)
-const PATHS = [
-  [[-60,-960],[110,-760],[-60,-570],[0,-425]],
-  [[640,640],[570,430],[540,150],[425,0]],
-  [[50,960],[-130,760],[70,560],[0,425]],
-  [[-640,-640],[-570,-430],[-540,-150],[-425,0]]
-];
 function waveDef(n) {
   return {
     count: 3 + n * 2,
     hpMul: 1 + 0.10 * (n - 1),
-    paths: n < 2 ? [2] : n < 3 ? [2,0] : n < 4 ? [2,0,3] : [0,1,2,3],
     types: FACTIONS.qadisiyyah.enemies.filter(id => ENEMIES[id].fromWave <= n)
   };
 }
@@ -171,7 +167,7 @@ function newRun() {
     enemies:[], shots:[], fx:[], heroes:[],
     earned:{ darik:0, niyayesh:0, kills:0 },
     farr:{ cd:0, active:0 },
-    player:{ x:0, y:470, hp:PLAYER_BASE.hp, max:PLAYER_BASE.hp, cd:0, move:null, focus:null, ang:0, walk:0 }
+    player:{ x:0, y:CFG.R+110, hp:PLAYER_BASE.hp, max:PLAYER_BASE.hp, cd:0, move:null, focus:null, ang:0, walk:0 }
   };
 }
 
@@ -184,25 +180,45 @@ function stepTo(o, t, speed, dt) {
   face(o, t);
   o.walk = (o.walk || 0) + dt*speed*0.14; return d <= s + 1;
 }
+/* ---------- دیوار و دروازه‌ها ---------- */
+const polar = (a, r) => ({ x:Math.cos(a)*r, y:Math.sin(a)*r });
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+function around(o, t) {                  // هر دو بیرون‌اند: دیوار را دور بزن
+  const dx = t.x-o.x, dy = t.y-o.y, k = Math.max(0, Math.min(1, -(o.x*dx+o.y*dy) / (dx*dx+dy*dy || 1)));
+  if (Math.hypot(o.x+k*dx, o.y+k*dy) >= CFG.R+35) return t;
+  const a = Math.atan2(o.y, o.x), da = wrap(Math.atan2(t.y, t.x)-a), r = Math.hypot(o.x, o.y), walk = CFG.R+90;
+  if (Math.abs(da) < 0.1) return t;
+  const step = r > walk+10 ? Math.max(0.2, Math.acos(walk/r)) : 0.2;
+  return polar(a + Math.sign(da)*Math.min(Math.abs(da), step), walk);
+}
+function steer(o, t) {                   // نقطه‌ی بعدی برای رسیدن از o به t بدون گذشتن از دیوار
+  const R = CFG.R, inO = Math.hypot(o.x, o.y) < R, inT = Math.hypot(t.x, t.y) < R;
+  const gate = (p, a) => ({ u:p.x*Math.cos(a) + p.y*Math.sin(a), v:Math.abs(p.y*Math.cos(a) - p.x*Math.sin(a)) });
+  const inMouth = q => q.v < 50 && Math.abs(q.u-R) < 32;
+  for (const a of CFG.GATES) if (inMouth(gate(o, a)))        // داخل دهانه: اول کامل رد شو
+    return inMouth(gate(t, a)) ? t : polar(a, R + (inT ? -75 : 75));
+  if (inO !== inT) {
+    const via = a => { const g = polar(a, R); return dist(o, g) + dist(g, t); };
+    const a = CFG.GATES.reduce((x, y) => via(x) < via(y) ? x : y), near = polar(a, R + (inO ? -28 : 28));
+    return inO ? near : around(o, near);
+  }
+  return inO ? t : around(o, t);
+}
 function startWave() {
   G.wave++; const d = waveDef(G.wave);
   const total = d.types.reduce((s,id) => s + ENEMIES[id].weight, 0);
   for (let i = 0; i < d.count; i++) {
     let r = Math.random()*total, type = d.types[0];
     for (const id of d.types) { r -= ENEMIES[id].weight; if (r <= 0) { type = id; break; } }
-    G.queue.push({ type, path:d.paths[i % d.paths.length], hpMul:d.hpMul });
+    G.queue.push({ type, ang:Math.random()*Math.PI*2, hpMul:d.hpMul });   // از هر طرف
   }
   profile.bestWave = Math.max(profile.bestWave, G.wave);
   save();
   toast('موج ' + fa(G.wave) + ' — ' + FACTIONS.qadisiyyah.name);
 }
 function spawn(q) {
-  const def = ENEMIES[q.type], p = PATHS[q.path], j = Math.random()*44-22;
-  const pts = p.map((v,i) => {                      // پخش‌شدن دشمن‌ها در عرض راه
-    const last = i === p.length-1, horiz = Math.abs(v[0]) > Math.abs(v[1]);
-    return { x:v[0] + (last && horiz ? Math.abs(j)*Math.sign(v[0])*0.3 : j), y:v[1] + (horiz ? j : last ? Math.abs(j)*Math.sign(v[1])*0.3 : 0) };
-  });
-  G.enemies.push({ def, type:q.type, path:q.path, pts, i:1, x:pts[0].x, y:pts[0].y, hp:def.hp*q.hpMul, max:def.hp*q.hpMul, cd:0, ang:0, hit:0, walk:0 });
+  const def = ENEMIES[q.type], at = polar(q.ang, CFG.SPAWN);
+  G.enemies.push({ def, type:q.type, x:at.x, y:at.y, hp:def.hp*q.hpMul, max:def.hp*q.hpMul, cd:0, ang:0, hit:0, walk:0 });
 }
 function hurtEnemy(e, dmg) {
   if (e.hp <= 0) return;
@@ -228,8 +244,8 @@ function updatePlayer(dt) {
   if (p.focus && p.focus.hp <= 0) p.focus = null;
   const speed = PLAYER_BASE.speed * (G.farr.active > 0 ? 1 + ABILITIES.farr.speedPct : 1);
   if (p.focus) {
-    if (dist(p,p.focus) > w.range*0.9) stepTo(p, p.focus, speed, dt);
-  } else if (p.move && stepTo(p, p.move, speed, dt)) p.move = null;
+    if (dist(p,p.focus) > w.range*0.9) stepTo(p, steer(p, p.focus), speed, dt);
+  } else if (p.move) { stepTo(p, steer(p, p.move), speed, dt); if (dist(p, p.move) < 3) p.move = null; }
 
   p.cd -= dt; if (p.cd > 0) return;
   let t = p.focus && dist(p,p.focus) <= w.range ? p.focus : null;
@@ -243,16 +259,15 @@ function updateEnemy(e, dt) {
   const p = G.player, def = e.def;
   e.cd -= dt; e.hit -= dt;
   const aggro = def.ranged ? def.range : 95;
-  if (p.hp > 0 && Math.hypot(p.x,p.y) > CFG.R && dist(e,p) < aggro) {   // درگیری با نگهبان
-    if (dist(e,p) > def.range) stepTo(e, p, def.speed, dt);
+  const wall = polar(Math.atan2(e.y, e.x), CFG.R+45);              // نزدیک‌ترین نقطه‌ی دیوار
+  if (p.hp > 0 && Math.hypot(p.x,p.y) > CFG.R+20 && dist(e,p) < aggro) {   // درگیری با نگهبان
+    if (dist(e,p) > def.range) stepTo(e, around(e, p), def.speed, dt);
     else if (e.cd <= 0) { e.cd = def.rate; face(e, p); e.swing = 0.2; if (def.ranged) shoot(e, p, def.dmg, 300, 'arrow'); else hurtPlayer(def.dmg); }
-  } else if (e.i < e.pts.length) {
-    if (stepTo(e, e.pts[e.i], def.speed, dt)) e.i++;
-  } else if (dist(e, e.pts[e.pts.length-1]) > 6) {                       // بازگشت به دروازه پس از تعقیب
-    stepTo(e, e.pts[e.pts.length-1], def.speed, dt);
-  } else if (e.cd <= 0) {                                               // حمله به باروی پارسه
+  } else if (dist(e, wall) > 6) {
+    stepTo(e, wall, def.speed, dt);
+  } else if (e.cd <= 0) {                                               // حمله به دیوار پارسه
     e.cd = def.rate; G.cityHp -= def.dmg; face(e, { x:0, y:0 }); e.swing = 0.2;
-    G.fx.push({ kind:'spark', x:e.x*0.95, y:e.y*0.95, t:0, life:0.5, color:'#ff9f43' });
+    G.fx.push({ kind:'spark', x:e.x*0.97, y:e.y*0.97, t:0, life:0.5, color:'#ff9f43' });
   }
 }
 function useFarr() {
@@ -332,6 +347,7 @@ $('exitBtn').onclick = askExit;
 function goHome() { running = false; paused = false; save(); submitScore(); showExit(false); $('overlay').hidden = true; $('home').hidden = false; drawHome(); }
 function showExit(on) {
   $('exitBtn').hidden = !on;
+  if (on) $('exitBtn').style.top = ($('hud').getBoundingClientRect().bottom + 8) + 'px';
   try { on ? tg.BackButton.show() : tg.BackButton.hide(); } catch (e) {}
 }
 function askExit() {
@@ -349,7 +365,8 @@ const SAVE_KEY = 'parseh_save', LOCAL_KEY = SAVE_KEY + '_' + (tgUser ? tgUser.id
 const cloud = (() => { try { return tgUser && tg.isVersionAtLeast('6.9') ? tg.CloudStorage : null; } catch (e) { return null; } })();
 let cloudOk = false, lastSaved = '';
 const tgName = () => (tgUser && [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ')) || 'مهمان';
-const playerName = () => profile.nick || tgName();
+const clip = s => [...s].slice(0,15).join('');
+const playerName = () => clip(profile.nick || tgName());
 // پیشرفتِ جلوتر برنده است (تعداد کل کشته‌ها هیچ‌وقت کم نمی‌شود)، در حالت برابر تازه‌تر
 function adopt(text) {
   try {
@@ -388,7 +405,7 @@ function loadSave() {
 setInterval(save, 10000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 addEventListener('pagehide', save);
-function setName(n) { profile.nick = n.trim().slice(0,24); save(); submitScore(true); $('profileBox').hidden = true; drawHome(); }
+function setName(n) { profile.nick = clip(n.trim()); save(); submitScore(true); $('profileBox').hidden = true; drawHome(); }
 
 /* عکس پروفایل: عکس تلگرام، یا عکس کوچک‌شده‌ی انتخابی کاربر */
 const PHOTO_KEY = 'parseh_photo';
@@ -434,13 +451,19 @@ $('photoInput').onchange = e => {
 
 /* جدول رتبه‌بندی (فقط مدیر می‌بیند؛ سرور تعیین می‌کند) */
 const api = (route, extra) => fetch('/api/' + route, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ initData:tg.initData, ...extra }) })
-  .then(r => r.ok ? r.json() : Promise.reject(r.status));
+  .then(r => r.ok ? r.json() : r.json().catch(() => ({})).then(b => Promise.reject(b.error || r.status)));
 let lastScore = '';
+const boardState = s => $('boardState').textContent = 'رتبه‌بندی: ' + s;
+const BOARD_ERR = { 'BOT_TOKEN not set':'متغیر BOT_TOKEN در سرور تنظیم نشده', 'bad initData':'BOT_TOKEN سرور با این ربات نمی‌خواند',
+  404:'سرور (server.js) پاسخ نمی‌دهد', 'impossible score':'امتیاز رد شد' };
 function submitScore(force) {
-  if (!tgUser || !tg.initData) return;
+  if (!tgUser || !tg.initData) return boardState('اطلاعات تلگرام نرسیده؛ بازی را از دکمه‌ی منوی ربات باز کن');
   const data = { wave:profile.bestWave, kills:profile.kills, name:playerName() };
   const key = JSON.stringify(data); if (!force && key === lastScore) return;
-  api('score', data).then(r => { lastScore = key; $('boardBtn').hidden = !r.admin; }).catch(() => {});
+  api('score', data).then(r => {
+    lastScore = key; $('boardBtn').hidden = !r.admin;
+    boardState(r.admin ? 'فعال (مدیر)' : 'امتیاز ثبت شد. شناسه‌ی تو ' + tgUser.id + ' با ADMIN_ID سرور یکی نیست');
+  }).catch(e => boardState(BOARD_ERR[e] || 'خطا: ' + (e && e.message || e)));
 }
 $('boardBtn').onclick = () => {
   const list = $('boardList'); list.textContent = 'در حال بارگیری…'; $('boardBox').hidden = false;
@@ -450,7 +473,7 @@ $('boardBtn').onclick = () => {
   }).catch(() => list.textContent = 'جدول در دسترس نیست');
 };
 $('boardClose').onclick = () => $('boardBox').hidden = true;
-$('profileBtn').onclick = () => { $('nameInput').value = playerName(); $('profileBox').hidden = false; };
+$('profileBtn').onclick = () => { submitScore(true); $('nameInput').value = playerName(); $('profileBox').hidden = false; };
 $('nameSave').onclick = () => setName($('nameInput').value);
 $('nameReset').onclick = () => setName('');
 $('profileBox').onclick = e => { if (e.target === $('profileBox')) $('profileBox').hidden = true; };
@@ -469,8 +492,10 @@ function tap(x, y) {
     const who = [G.player, ...G.heroes].filter(u => u.hp > 0).sort((a,b) => dist(a,hit)-dist(b,hit))[0];
     if (who) { who.focus = hit; who.move = null; }
   } else if (G.player.hp > 0) {
-    const p = G.player, hw = CFG.MW/2-60, hh = CFG.MH/2-40, g = toGround(x, y);
-    p.move = { x:Math.max(-hw, Math.min(hw, g.x)), y:Math.max(-hh, Math.min(hh, g.y)) }; p.focus = null;
+    const p = G.player, g = toGround(x, y), a = Math.atan2(g.y, g.x);
+    let r = Math.min(Math.hypot(g.x, g.y), CFG.EDGE-80);
+    if (Math.abs(r-CFG.R) < 50) r = CFG.R + (r < CFG.R ? -50 : 50);        // روی دیوار نایست
+    p.move = polar(a, r); p.focus = null;
   }
 }
 
