@@ -86,7 +86,7 @@ function resize() {
 
 /* ---------- دوربین ---------- */
 function setZoom(f) {
-  zf = Math.max(0.5, Math.min(2.8, f));
+  zf = Math.max(0.4, Math.min(3.6, f));                   // کمترین: کل شهر؛ بیشترین: دیدن نگاره‌ها
   zoom = 0.7 * Math.min(W, H * 0.65) / CFG.VIEW * zf;     // در کمترین زوم کل شهر ۷۰٪ عرض صفحه
   updateCamera();
 }
@@ -102,7 +102,7 @@ function updateCamera() {
   sun.target.position.set(cam.x, 0, cam.y); sun.position.set(cam.x - 1500, 2500, cam.y + 900);
   sc.left = sc.bottom = -span; sc.right = sc.top = span; sc.near = 100; sc.far = 6500; sc.updateProjectionMatrix();
 }
-function resetView() { cam.x = 0; cam.y = 420; cam.yaw = 0; cam.tilt = 0; setZoom(1); }
+function resetView() { cam.x = 0; cam.y = 600; cam.yaw = 0; cam.tilt = 0; setZoom(1); }
 function lookAt(x, y) { cam.x = x; cam.y = y; updateCamera(); }
 
 const v3 = () => new THREE.Vector3();
@@ -112,15 +112,15 @@ function toScreen(x, y, h = 0) {
   return [(tmp.x + 1) * W / 2, (1 - tmp.y) * H / 2];
 }
 const ray = { caster:null };
-function toGround(X, Y) {
+function toGround(X, Y, h = 0) {                            // نقطه‌ی برخورد پرتو دید با سطح افقیِ h
   const c = ray.caster || (ray.caster = new THREE.Raycaster());
   c.setFromCamera({ x:X / W * 2 - 1, y:1 - Y / H * 2 }, camera);
-  const o = c.ray.origin, d = c.ray.direction, k = -o.y / d.y;
+  const o = c.ray.origin, d = c.ray.direction, k = (h - o.y) / d.y;
   return { x:o.x + d.x * k, y:o.z + d.z * k };
 }
 
 /* ---------- رسم ---------- */
-const groundY = (x, y) => Math.hypot(x, y) < CFG.R + 20 ? 7 : 0;
+const groundY = u => CITY.height(u);                        // زمین، کف شهر، پله یا بالای دیوار
 function actor(key, id) {
   let a = actors.get(key);
   if (!a || a.id !== id) {
@@ -137,13 +137,13 @@ function place(key, id, u, dt, mat) {
   const a = actor(key, id);
   const moving = u.walk !== a.walk; a.walk = u.walk;
   if (u.swing > 0) u.swing -= dt;
-  a.obj.position.set(u.x, groundY(u.x, u.y) + (moving ? Math.abs(Math.sin(u.walk || 0)) * 4 : 0), u.y);
+  a.obj.position.set(u.x, groundY(u) + (moving ? Math.abs(Math.sin(u.walk || 0)) * 4 : 0), u.y);
   a.obj.rotation.set(u.swing > 0 ? Math.sin(u.swing / .2 * Math.PI) * .35 : 0, u.ang || 0, 0, 'YXZ');
   a.obj.scale.setScalar(CHAR);
   setLook(a, mat);
   if (a.mixer) a.mixer.update(dt);
 }
-function setRing(r, on, u) { r.visible = on; if (on) r.position.set(u.x, groundY(u.x, u.y) + 1, u.y); }
+function setRing(r, on, u) { r.visible = on; if (on) r.position.set(u.x, groundY(u) + 2, u.y); }
 
 function hpBar(x, y, up, ratio, color) {
   let [X, Y] = toScreen(x, y, up * 1.25); const w = Math.max(16, 34 * zoom * CHAR);
@@ -159,7 +159,8 @@ function render(t) {
   for (const s of G.shots) {
     const a = actor(s, s.kind), total = Math.hypot(s.target.x - s.x0, s.target.y - s.y0) || 1;
     const k = Math.min(1, Math.hypot(s.x - s.x0, s.y - s.y0) / total);
-    a.obj.position.set(s.x, 60 + Math.sin(k * Math.PI) * 90, s.y);   // از روی دیوار رد شود
+    const over = (Math.hypot(s.x0, s.y0) < CFG.R) !== (Math.hypot(s.target.x, s.target.y) < CFG.R) && s.h0 < CITY.H;   // از روی دیوار رد شود
+    a.obj.position.set(s.x, s.h0 + 60 + (s.h1 - s.h0 - 10) * k + Math.sin(k * Math.PI) * (over ? 170 : s.h0 >= CITY.H ? 50 : 90), s.y);
     a.obj.rotation.set(-Math.cos(k * Math.PI) * .5, Math.atan2(s.target.x - s.x, s.target.y - s.y), 0, 'YXZ');
     a.obj.scale.setScalar(CHAR);
   }
@@ -179,7 +180,7 @@ function render(t) {
   /* لایه‌ی دوبعدی: نوار جان، جلوه‌ها و نشانگرها */
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
   for (const e of G.enemies) if (e.hp < e.max) hpBar(e.x, e.y, e.def.barHeight || 100, e.hp / e.max, '#e74c3c');
-  if (p.hp > 0) hpBar(p.x, p.y, 90, p.hp / p.max, '#4fd1c5');
+  if (p.hp > 0) hpBar(p.x, p.y, 90 + CITY.height(p) * .8, p.hp / p.max, '#4fd1c5');
   for (const f of G.fx) {
     const k = f.t / f.life; ctx.globalAlpha = 1 - k;
     if (f.kind === 'text') {
@@ -193,7 +194,7 @@ function render(t) {
       const [X, Y] = toScreen(f.x, f.y, 40);
       ctx.beginPath(); ctx.arc(X, Y, 28 * zoom, -1 + k * 2, 1 + k * 2); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
     } else {
-      const [X, Y] = toScreen(f.x, f.y, 20 + 60 * k);
+      const [X, Y] = toScreen(f.x, f.y, (f.h || 0) + 20 + 60 * k);
       ctx.beginPath();
       for (let i = 0; i < 8; i++) { const r = (i % 2 ? 4 : 11) * Math.max(.5, zoom * 1.5), a = i * Math.PI / 4; ctx.lineTo(X + Math.cos(a) * r, Y + Math.sin(a) * r); }
       ctx.fillStyle = f.color; ctx.fill();
