@@ -10,6 +10,25 @@ let renderer, scene, camera, sun, models = {}, parts = {};
 const actors = new Map();
 let rings, flashMat, ghostMat, lastT = 0, indicators = [];
 
+/* ---------- کیفیت ---------- */
+// dpr: سقف وضوح رسم، shadows: سایه‌ها، effects: گلبرگ، فواره، کبوتر، هاله‌ی نور و ابرهای پرپشت
+const QUALITY = {
+  low:    { dpr:1.25, shadows:false, effects:false },
+  medium: { dpr:2,    shadows:true,  effects:true }
+};
+let quality = QUALITY.medium;
+function setQuality(name) {                                // پیش و پس از ساخت صحنه قابل صدا زدن است
+  quality = QUALITY[name] || QUALITY.medium;
+  if (!renderer) return;
+  applyQuality(); resize();
+  if (home) home.w = 0;                                    // صفحه‌ی ورودی هم با وضوح تازه
+}
+function applyQuality() {
+  sun.castShadow = quality.shadows;                        // سایه‌زن‌ها خودشان دوباره ساخته می‌شوند
+  if (!quality.shadows && sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  for (const part of Object.values(parts)) if (part.obj.userData.setQuality) part.obj.userData.setQuality(quality);
+}
+
 /* ---------- مدل‌ها ---------- */
 async function loadModel(id, def) {
   let obj, clips = [];
@@ -67,7 +86,7 @@ function initView() {
     m.visible = false; scene.add(m); return m;
   };
   rings = { me:ring(26, 31, 0x4fd1c5), move:ring(14, 18, 0xf3c557), focus:ring(28, 34, 0xff3b30) };
-  resize();
+  applyQuality(); resize();
 }
 function addScenery() {
   for (const id of ['ground', 'parseh', 'clouds']) {
@@ -76,9 +95,10 @@ function addScenery() {
     if (m.clips.length) { parts[id].mixer = new THREE.AnimationMixer(m.obj); parts[id].mixer.clipAction(m.clips[0]).play(); }
     scene.add(m.obj);
   }
+  applyQuality();
 }
 function resize() {
-  DPR = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  DPR = Math.min(window.devicePixelRatio || 1, quality.dpr); W = innerWidth; H = innerHeight;
   renderer.setPixelRatio(DPR); renderer.setSize(W, H, false);
   fxCv.width = W * DPR; fxCv.height = H * DPR;
   camera.aspect = W / H; camera.updateProjectionMatrix(); setZoom(zf);

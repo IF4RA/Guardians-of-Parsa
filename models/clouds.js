@@ -38,5 +38,6 @@ export default ({ EDGE }) => {
   bed.position.y = 30;
   const root = new T.Group(); root.add(bed, mesh);
   root.userData.update = t => { mesh.rotation.y = t * .006; };       // حرکت آرام ابرها
+  root.userData.setQuality = q => { mesh.count = q.effects ? puffs.length : puffs.length >> 1; };   // اقتصادی: ابر کم‌پشت‌تر
   return root;
 };

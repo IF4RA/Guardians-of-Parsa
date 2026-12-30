@@ -5,117 +5,194 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>نگهبان پارسه</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- قلم وزیرمتن بدون معطل‌کردن صفحه؛ اگر نرسید همان Tahoma می‌ماند -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&display=swap" media="print" onload="this.media='all'">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-html,body{height:100%;overflow:hidden;background:#1b2a4a;font-family:Vazirmatn,Tahoma,sans-serif;color:#fbeecb}
-html,body{overscroll-behavior:none}
+:root{--gold:#e3b954;--gold-hi:#ffd978;--edge:#e3b9545c;--cream:#fbeecb;--muted:#b7b9c4;--ink:#0b1328;--navy:#142443;--red:#a53a21;--red-lo:#7d2614}
+html,body{height:100%;overflow:hidden;background:#1b2a4a;font-family:Vazirmatn,Tahoma,sans-serif;color:var(--cream);overscroll-behavior:none;line-height:1.5}
 canvas#game,canvas#fx{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 canvas#fx{pointer-events:none}
-.panel{background:linear-gradient(#1f3562,#142443);border:2px solid #d4a63a;border-radius:12px;box-shadow:0 3px 10px #0007}
-#hud{position:fixed;top:calc(8px + env(safe-area-inset-top));right:8px;left:8px;padding:8px 10px;font-size:12px;pointer-events:none}
-.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
-.bar{flex:1;height:10px;background:#0b1328;border-radius:6px;overflow:hidden;border:1px solid #8a6a22}
-.bar i{display:block;height:100%;width:100%;transition:width .2s}
-#cityFill{background:linear-gradient(#4fd1c5,#1c8c86)}
-#hpFill{background:linear-gradient(#ff8a65,#c0392b)}
-.lbl{width:42px}
-#stats{margin-top:6px;font-weight:bold}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;transition:transform .08s,filter .15s,background .15s}
+button:active:not(:disabled){transform:scale(.97);filter:brightness(1.12)}
+.ic{width:1.25em;height:1.25em;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.panel{background:linear-gradient(180deg,#213866f2,#132343f2);border:1px solid var(--edge);border-radius:14px;box-shadow:0 6px 18px #0005,inset 0 1px 0 #ffecbe1f}
+
+/* نبرد */
+#hud{position:fixed;top:calc(8px + env(safe-area-inset-top));right:8px;left:8px;padding:9px 12px 8px;pointer-events:none}
+.meter{display:grid;grid-template-columns:38px 1fr 40px;gap:8px;align-items:center;font-size:11px;line-height:1.55}
+.meter span{color:var(--muted)}
+.meter b{text-align:left;font-weight:600}
+.bar{height:8px;background:#060c1c99;border-radius:99px;overflow:hidden;box-shadow:inset 0 1px 2px #0008}
+.bar i{display:block;height:100%;width:100%;border-radius:99px;transition:width .2s}
+#cityFill{background:linear-gradient(#5fe0d3,#1f968f)}
+#hpFill{background:linear-gradient(#ff9a74,#cc4330)}
+#stats{display:flex;justify-content:space-between;gap:6px;margin-top:6px}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:99px;background:#060c1c66;font-size:12px;font-weight:600;white-space:nowrap}
+.chip .ic{color:var(--gold-hi)}
+#exitBtn{position:fixed;top:calc(94px + env(safe-area-inset-top));left:8px;display:flex;align-items:center;gap:5px;padding:6px 12px;font-size:12px;font-weight:600;border-radius:99px}
 #actions{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));right:8px;left:8px;display:flex;gap:8px}
-button{font:inherit;color:inherit;cursor:pointer}
-#actions button{flex:1;padding:12px 4px;font-size:13px;font-weight:bold;position:relative;overflow:hidden}
-#actions button:disabled{opacity:.5}
-#farrCd{position:absolute;inset:0 0 0 auto;width:0;background:#0009}
-#toast{position:fixed;top:30%;left:10%;right:10%;text-align:center;font-size:18px;font-weight:bold;text-shadow:0 2px 6px #000,0 0 12px #000;pointer-events:none;opacity:0;transition:opacity .4s}
-#overlay{position:fixed;inset:0;background:#0a1226cc;display:flex;align-items:center;justify-content:center;padding:24px}
-#overlay .panel{width:100%;max-width:340px;padding:20px;text-align:center;line-height:2;font-size:14px}
-#overlay h1{color:#f3c557;font-size:26px}
-#startBtn{margin-top:14px;width:100%;padding:12px;font-size:17px;font-weight:bold;background:#8c2f1b;border:2px solid #f3c557;border-radius:10px}
-#toast{z-index:5}
-#home{position:fixed;inset:0;z-index:3;display:flex;flex-direction:column;background:radial-gradient(circle at 50% 42%,#2c4a7c,#101c38 75%)}
-.top{display:flex;direction:ltr;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 12px 0}
-.icon{width:52px;height:52px;font-size:24px}
-#wallet{direction:rtl;font-weight:bold;font-size:12px;padding:6px 10px;white-space:nowrap}
-#home h1{text-align:center;color:#f3c557;font-size:28px;margin-top:14px}
-#heroCv{flex:1;min-height:0;width:100%}
-#playBtn{width:65%;height:64px;margin:0 auto 20px;flex:none;font-size:24px;font-weight:bold;background:#8c2f1b;border:3px solid #f3c557;border-radius:14px;box-shadow:0 5px 0 #4a160b}
-nav{display:flex;height:calc(76px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);border-top:2px solid #d4a63a;background:#142443}
-nav button{flex:1;background:none;border:0;font-size:13px;line-height:1.6}
-nav b{display:block;font-size:24px}
-nav .on{background:#2c4a7c;color:#f3c557}
-.locked{opacity:.55}
-#menuBtn{margin-top:8px;width:100%;padding:10px;background:none;border:1px solid #d4a63a;border-radius:10px}
-#exitBtn{position:fixed;top:calc(94px + env(safe-area-inset-top));left:8px;padding:6px 12px;font-size:13px;font-weight:bold}
-#playerName{text-align:center;font-size:14px;margin-top:4px}
-#profileBox{position:fixed;inset:0;z-index:4;background:#0a1226dd;display:flex;align-items:flex-start;justify-content:center;padding:6vh 24px;overflow:auto}
-#profileBox .panel{width:100%;max-width:340px;padding:18px;text-align:center;line-height:2}
-#nameInput{width:100%;font:inherit;font-size:16px;text-align:center;padding:10px;border-radius:10px;border:1px solid #d4a63a;background:#0b1328;color:inherit;user-select:text;-webkit-user-select:text}
-#profileBox button{width:100%;margin-top:10px;padding:10px;border:1px solid #d4a63a;border-radius:10px;background:#8c2f1b}
-#playBtn:disabled{opacity:.6}
-#heroCv{touch-action:none}
-#boardState{margin-top:10px;font-size:11px;opacity:.75}
-#profileBtn{overflow:hidden;padding:0}
+#actions button{flex:1;height:48px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;font-weight:600;position:relative;overflow:hidden}
+#actions button:disabled{color:#c9c4b2;filter:saturate(.6)}
+#actions button .ic{color:var(--gold-hi);position:relative}
+#farrTxt{position:relative}
+#farrCd{position:absolute;inset:0 0 0 auto;width:0;background:#040915a6}
+#farrBtn.charging #farrCd{inset:auto 0 0 auto;height:3px;background:var(--gold)}
+#toast{position:fixed;z-index:5;top:30%;left:50%;transform:translateX(-50%);width:max-content;max-width:86%;text-align:center;font-size:15px;font-weight:600;padding:9px 18px;border-radius:99px;background:#0b1328e6;border:1px solid var(--edge);box-shadow:0 6px 18px #0006;pointer-events:none;opacity:0;transition:opacity .35s}
+
+/* صفحه‌ی اصلی */
+#home{position:fixed;inset:0;z-index:3;display:flex;flex-direction:column;background:radial-gradient(circle at 50% 46%,#35599a 0,#1c3160 36%,#0c1630 80%)}
+.top{display:flex;direction:ltr;justify-content:space-between;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 0}
+.icon{width:46px;height:46px;flex:none;display:grid;place-items:center;border-radius:50%;overflow:hidden}
+.icon .ic{width:22px;height:22px;color:var(--gold-hi)}
+#wallet{display:flex;direction:rtl;gap:6px}
+#wallet .chip{padding:5px 12px;background:#0b132899;border:1px solid var(--edge)}
+#home h1{text-align:center;font-size:30px;font-weight:800;margin-top:14px;color:var(--gold-hi);text-shadow:0 2px 0 #5a3c0c,0 4px 14px #0008}
+.orn{display:flex;align-items:center;justify-content:center;gap:10px;margin:2px 0 8px;color:var(--gold)}
+.orn i{width:64px;height:1px;background:linear-gradient(90deg,transparent,var(--gold))}
+.orn i:last-child{transform:scaleX(-1)}
+.orn .ic{width:16px;height:16px}
+#playerName{align-self:center;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:3px 14px;border-radius:99px;background:#0b132866}
+#boardBtn{align-self:center;display:flex;align-items:center;gap:6px;margin-top:8px;padding:5px 14px;font-size:12px;font-weight:600;border-radius:99px}
+#heroCv{flex:1;min-height:0;width:100%;touch-action:none}
+#playBtn{width:72%;max-width:300px;height:58px;margin:0 auto 20px;flex:none;font-size:22px;font-weight:800;border-radius:16px;background:linear-gradient(180deg,#bd4a2c,var(--red-lo));border:1.5px solid var(--gold-hi);box-shadow:0 4px 0 #4a160b,0 10px 24px #0007,inset 0 1px 0 #ffd9a04d}
+#playBtn:disabled{opacity:.65;font-size:16px;font-weight:600}
+nav{display:flex;height:calc(70px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);border-top:1px solid var(--edge);background:#101d3bf5}
+nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;color:var(--muted);position:relative}
+nav .ic{width:24px;height:24px}
+nav .on{color:var(--gold-hi);font-weight:600;background:linear-gradient(#e3b95424,transparent)}
+nav .on::before{content:"";position:absolute;top:-1px;left:28%;right:28%;height:3px;border-radius:0 0 4px 4px;background:var(--gold-hi)}
+nav .locked{opacity:.6}
+nav .locked .lk{position:absolute;top:10px;right:calc(50% - 22px);width:12px;height:12px;stroke-width:2.4}
+
+/* پنجره‌ها */
+#overlay,#profileBox,#settingsBox,#boardBox{position:fixed;inset:0;z-index:4;background:#070e1fc7;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
+#overlay{z-index:2}
+#profileBox{align-items:flex-start;padding-top:calc(5vh + env(safe-area-inset-top))}
+.sheet{width:100%;max-width:330px;padding:18px;text-align:center}
+.head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.head h2{display:flex;align-items:center;gap:8px;font-size:17px;color:var(--gold-hi)}
+.close{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:#060c1c80}
+.btn{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;min-height:44px;padding:8px 14px;margin-top:10px;font-size:14px;font-weight:600;border-radius:12px;border:1px solid var(--edge);background:#0b132880}
+.btn.main{background:linear-gradient(180deg,#bd4a2c,var(--red-lo));border-color:var(--gold)}
+.link{display:block;width:100%;margin-top:8px;padding:6px;font-size:12px;color:var(--muted);text-decoration:underline;text-underline-offset:4px}
+.pair{display:flex;gap:8px}
+.pair .btn{margin-top:8px;font-size:12px;min-height:38px}
+.field{margin-top:16px;font-size:12px;color:var(--muted);text-align:right}
+.note{margin-top:10px;font-size:11px;line-height:1.9;color:var(--muted)}
+#overlay h1{color:var(--gold-hi);font-size:22px;font-weight:800}
+#msg{margin-top:6px;font-size:14px;line-height:2}
+#msg .reason{display:block;font-size:15px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.tiles div{padding:6px 2px;border-radius:10px;background:#060c1c80;line-height:1.5}
+.tiles b{display:block;font-size:17px;color:var(--gold-hi)}
+.tiles span{font-size:11px;color:var(--muted)}
+#startBtn{margin-top:16px;min-height:50px;font-size:16px}
+#photoBox{position:relative;width:84px;height:84px;margin:0 auto;border-radius:50%;border:2px solid var(--gold);background:#0b1328;display:grid;place-items:center;overflow:hidden}
+#photoBox .ic{width:38px;height:38px;color:var(--muted)}
+#photoPreview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#nameInput{width:100%;margin-top:4px;font-size:16px;text-align:center;padding:10px;border-radius:12px;border:1px solid var(--edge);background:var(--ink);outline:none;user-select:text;-webkit-user-select:text}
+#nameInput:focus{border-color:var(--gold)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;margin-top:6px;border-radius:14px;background:#060c1c99}
+.seg button{min-height:46px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:11px;font-size:13px;font-weight:600;color:var(--muted)}
+.seg button[aria-pressed=true]{color:#2a1a05;background:linear-gradient(180deg,#ffe39a,#d9a93f);box-shadow:0 2px 8px #0006}
+.seg small{font-size:9px;font-weight:400;line-height:1.4;color:var(--gold)}
+.seg .soon{opacity:.7}
+#boardBox .sheet{max-height:80vh;display:flex;flex-direction:column}
+#boardList{overflow:auto;line-height:2.3;font-size:13px}
 .avatar{width:100%;height:100%;object-fit:cover}
-#photoPreview{width:80px;height:80px;border-radius:50%;object-fit:cover;border:2px solid #d4a63a;margin:6px auto;display:block}
-#boardBtn{margin:6px auto 0;padding:6px 16px;font-size:13px}
-#boardBox{position:fixed;inset:0;z-index:4;background:#0a1226ee;display:flex;align-items:center;justify-content:center;padding:24px}
-#boardBox .panel{width:100%;max-width:340px;max-height:80vh;display:flex;flex-direction:column;padding:14px;text-align:center}
-#boardList{overflow:auto;line-height:2.2;font-size:13px;margin:8px 0}
-#boardBox button{padding:10px;border:1px solid #d4a63a;border-radius:10px;background:#8c2f1b}
+@media (max-width:350px){#stats{gap:4px}#stats .chip{font-size:11px;padding:2px 7px;gap:4px}}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4s6.3 1.800 7.500 5.400"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.800v2.600M12 18.600v2.600M2.800 12h2.600M18.600 12h2.600M5.500 5.500l1.850 1.850M16.650 16.650l1.850 1.850M5.500 18.500l1.850-1.850M16.650 7.350l1.850-1.850"/><circle cx="12" cy="12" r="6.600"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-fire" viewBox="0 0 24 24"><path d="M12 3c1 3.500 5.500 5.500 5.500 10.500a5.500 5.500 0 0 1-11 0c0-2.200 1.200-3.800 2.300-4.800.2 1.400.9 2.200 1.800 2.500C10 8.500 10.500 5.500 12 3z"/></symbol>
+  <symbol id="i-palace" viewBox="0 0 24 24"><path d="M3 20.500h18M4.500 17.500h15M7 17.500V9M12 17.500V9M17 17.500V9M4 9h16M4 9l8-5 8 5"/></symbol>
+  <symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 4v16M7 20h10M5 7h14M5 7l-3 6h6zM19 7l-3 6h6z"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4.500"/><path d="M12 9.500v5"/></symbol>
+  <symbol id="i-swords" viewBox="0 0 24 24"><path d="M4 4l11 11M4 4h3.500M4 4v3.500M20 4L9 15M20 4h-3.500M20 4v3.500M7 13l4 4-2 1-3 3-3-3 3-3zM17 13l-4 4 2 1 3 3 3-3-3-3z"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.500"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.500"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800"/></symbol>
+  <symbol id="i-cup" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1.500 4.500 3.500 4.500M17 6h3c0 3-1.500 4.500-3.500 4.500M12 14v4M8 20h8M10 18h4"/></symbol>
+  <symbol id="i-lotus" viewBox="0 0 24 24"><path d="M12 5c2.500 3 2.500 8 0 12-2.500-4-2.500-9 0-12zM12 17c-1-4-4-6.500-8-6.500.5 4.500 3.500 7 8 6.500zM12 17c1-4 4-6.500 8-6.500-.5 4.500-3.500 7-8 6.500z"/></symbol>
+</svg>
 <canvas id="game"></canvas>
 <canvas id="fx"></canvas>
 <div id="hud" class="panel">
-  <div class="row"><span class="lbl">پارسه</span><div class="bar"><i id="cityFill"></i></div></div>
-  <div class="row"><span class="lbl">جان</span><div class="bar"><i id="hpFill"></i></div></div>
-  <div class="row" id="stats"><span id="wave"></span><span id="darik"></span><span id="niyayesh"></span></div>
+  <div class="meter"><span>پارسه</span><div class="bar"><i id="cityFill"></i></div><b id="cityVal"></b></div>
+  <div class="meter"><span>جان</span><div class="bar"><i id="hpFill"></i></div><b id="hpVal"></b></div>
+  <div id="stats">
+    <span class="chip"><svg class="ic"><use href="#i-swords"/></svg><span id="wave"></span></span>
+    <span class="chip"><svg class="ic"><use href="#i-coin"/></svg><span id="darik"></span></span>
+    <span class="chip"><svg class="ic"><use href="#i-fire"/></svg><span id="niyayesh"></span></span>
+  </div>
 </div>
 <div id="toast"></div>
 <div id="actions">
-  <button class="panel" id="farrBtn"><span id="farrTxt"></span><span id="farrCd"></span></button>
-  <button class="panel" id="homeBtn">🎯 نگهبان</button>
+  <button class="panel" id="farrBtn"><span id="farrCd"></span><svg class="ic"><use id="farrIcon" href="#i-sun"/></svg><span id="farrTxt"></span></button>
+  <button class="panel" id="homeBtn"><svg class="ic"><use href="#i-target"/></svg>نگهبان</button>
 </div>
 <div id="home">
   <div class="top">
-    <button class="panel icon" id="profileBtn">👤</button>
-    <div class="panel" id="wallet"></div>
-    <button class="panel icon locked" data-lock="تنظیمات">⚙️</button>
+    <button class="panel icon" id="profileBtn" aria-label="پروفایل"><svg class="ic"><use href="#i-user"/></svg></button>
+    <div id="wallet">
+      <span class="chip" title="دریک"><svg class="ic"><use href="#i-coin"/></svg><span id="wDarik"></span></span>
+      <span class="chip" title="نیایش"><svg class="ic"><use href="#i-fire"/></svg><span id="wNiyayesh"></span></span>
+    </div>
+    <button class="panel icon" id="settingsBtn" aria-label="تنظیمات"><svg class="ic"><use href="#i-gear"/></svg></button>
   </div>
   <h1>نگهبان پارسه</h1>
+  <div class="orn"><i></i><svg class="ic"><use href="#i-lotus"/></svg><i></i></div>
   <div id="playerName"></div>
-  <button class="panel" id="boardBtn" hidden>🏆 جدول رتبه‌بندی</button>
+  <button class="panel" id="boardBtn" hidden><svg class="ic"><use href="#i-cup"/></svg>جدول رتبه‌بندی</button>
   <canvas id="heroCv"></canvas>
   <button id="playBtn" disabled>در حال بارگیری…</button>
   <nav>
-    <button class="locked" data-lock="آتشکده"><b>🔥</b>آتشکده 🔒</button>
-    <button class="on"><b>🏛️</b>صفحه‌ی اصلی</button>
-    <button class="locked" data-lock="بازار"><b>⚖️</b>بازار 🔒</button>
+    <button class="locked" data-lock="آتشکده"><svg class="ic"><use href="#i-fire"/></svg><svg class="ic lk"><use href="#i-lock"/></svg>آتشکده</button>
+    <button class="on"><svg class="ic"><use href="#i-palace"/></svg>صفحه‌ی اصلی</button>
+    <button class="locked" data-lock="بازار"><svg class="ic"><use href="#i-scale"/></svg><svg class="ic lk"><use href="#i-lock"/></svg>بازار</button>
   </nav>
 </div>
-<button class="panel" id="exitBtn" hidden>✕ خروج</button>
-<div id="profileBox" hidden><div class="panel">
-  <img id="photoPreview" alt="" hidden>
+<button class="panel" id="exitBtn" hidden><svg class="ic"><use href="#i-x"/></svg>خروج</button>
+<div id="settingsBox" hidden><div class="panel sheet">
+  <div class="head"><h2><svg class="ic"><use href="#i-gear"/></svg>تنظیمات</h2><button class="close" data-close="settingsBox" aria-label="بستن"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="field">کیفیت</div>
+  <div class="seg">
+    <button data-q="low">اقتصادی</button>
+    <button data-q="medium">متوسط</button>
+    <button data-q="high" class="soon">پیشرفته<small>به‌زودی</small></button>
+  </div>
+  <div class="note" id="qualityNote"></div>
+  <div class="note" id="version"></div>
+</div></div>
+<div id="profileBox" hidden><div class="panel sheet">
+  <div class="head"><h2><svg class="ic"><use href="#i-user"/></svg>پروفایل</h2><button class="close" data-close="profileBox" aria-label="بستن"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div id="photoBox"><svg class="ic"><use href="#i-user"/></svg><img id="photoPreview" alt="" hidden></div>
   <input type="file" id="photoInput" accept="image/*" hidden>
-  <button id="photoPick">تغییر عکس</button>
-  <button id="photoReset">استفاده از عکس تلگرام</button>
-  <div>نام تو در بازی</div>
+  <div class="pair"><button class="btn" id="photoPick">تغییر عکس</button><button class="btn" id="photoReset">عکس تلگرام</button></div>
+  <div class="field">نام تو در بازی</div>
   <input id="nameInput" maxlength="15" autocomplete="off">
-  <button id="nameSave">ذخیره</button>
-  <button id="nameReset">استفاده از نام تلگرام</button>
-  <div id="boardState"></div>
+  <button class="btn main" id="nameSave">ذخیره</button>
+  <button class="link" id="nameReset">استفاده از نام تلگرام</button>
+  <div class="note" id="boardState"></div>
 </div></div>
-<div id="boardBox" hidden><div class="panel">
-  <b>🏆 جدول رتبه‌بندی</b>
+<div id="boardBox" hidden><div class="panel sheet">
+  <div class="head"><h2><svg class="ic"><use href="#i-cup"/></svg>جدول رتبه‌بندی</h2><button class="close" id="boardClose" aria-label="بستن"><svg class="ic"><use href="#i-x"/></svg></button></div>
   <div id="boardList"></div>
-  <button id="boardClose">بستن</button>
 </div></div>
-<div id="overlay" hidden><div class="panel">
+<div id="overlay" hidden><div class="panel sheet">
   <h1>نگهبان پارسه</h1>
+  <div class="orn"><i></i><svg class="ic"><use href="#i-lotus"/></svg><i></i></div>
   <div id="msg"></div>
-  <button id="startBtn">نبرد دوباره</button>
-  <button id="menuBtn">صفحه‌ی اصلی</button>
+  <button class="btn main" id="startBtn">نبرد دوباره</button>
+  <button class="btn" id="menuBtn">صفحه‌ی اصلی</button>
 </div></div>
 
 <script src="vendor/three.min.js"></script>
@@ -131,6 +208,7 @@ try { tg.ready(); tg.expand(); tg.disableVerticalSwipes(); tg.setHeaderColor('#1
 // R و دروازه‌ها از نقشه‌ی شهر (models/city.js)؛ VIEW مقیاس زوم اولیه است
 const CFG = { R:CITY.R, EDGE:1580, SPAWN:1600, CITY_HP:1500, VIEW:800, GATES:CITY.GATES };
 const ECONOMY = { surviveEvery:30, surviveDarik:6, surviveNiyayesh:2 };
+const VERSION = '0.4.0';          // با package.json یکی بماند
 
 const PLAYER_BASE = { hp:120, speed:180, attackRate:1 };
 const WEAPONS = {
@@ -310,27 +388,34 @@ let toastTimer;
 function toast(s) { const el = $('toast'); el.textContent = s; el.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.opacity = 0, 2200); }
 function hud() {
   const p = G.player, a = ABILITIES.farr, locked = profile.kills < a.needKills;
-  $('cityFill').style.width = (100*G.cityHp/CFG.CITY_HP) + '%';
+  const city = 100*G.cityHp/CFG.CITY_HP;
+  $('cityFill').style.width = city + '%';
+  $('cityVal').textContent = fa(Math.ceil(city)) + '٪';
   $('hpFill').style.width = (100*p.hp/p.max) + '%';
-  $('wave').textContent = '⚔️ موج ' + fa(G.wave);
-  $('darik').textContent = '🪙 دَریک ' + fa(profile.darik);
-  $('niyayesh').textContent = '🔥 نیایش ' + fa(profile.niyayesh);
-  $('farrTxt').textContent = locked ? '🔒 فر کیانی ' + fa(profile.kills) + '/' + fa(a.needKills) : G.farr.cd > 0 ? 'فر کیانی ' + fa(Math.ceil(G.farr.cd)) : '✨ فر کیانی';
-  $('farrCd').style.width = (100*G.farr.cd/a.cooldown) + '%';
+  $('hpVal').textContent = fa(Math.ceil(p.hp));
+  $('wave').textContent = 'موج ' + fa(G.wave);
+  $('darik').textContent = fa(profile.darik) + ' دَریک';
+  $('niyayesh').textContent = fa(profile.niyayesh) + ' نیایش';
+  $('farrTxt').textContent = locked ? 'فر کیانی ' + fa(profile.kills) + ' از ' + fa(a.needKills) : G.farr.cd > 0 ? 'فر کیانی ' + fa(Math.ceil(G.farr.cd)) : 'فر کیانی';
+  $('farrIcon').setAttribute('href', locked ? '#i-lock' : '#i-sun');
+  $('farrBtn').classList.toggle('charging', locked);           // پیش از باز شدن: نوار پیشرفت کشتن‌ها
+  $('farrCd').style.width = (100 * (locked ? profile.kills/a.needKills : G.farr.cd/a.cooldown)) + '%';
   $('farrBtn').disabled = locked || G.farr.cd > 0 || p.hp <= 0;
 }
 function gameOver(reason) {
   running = false; paused = false; save(); submitScore(); showExit(false);
   $('startBtn').textContent = 'نبرد دوباره'; $('menuBtn').textContent = 'صفحه‌ی اصلی';
   try { tg.HapticFeedback.notificationOccurred('error'); } catch (e) {}
-  $('msg').innerHTML = `<b>${reason}</b><br>موج ${fa(G.wave)} — ${fa(G.earned.kills)} دشمن<br>🪙 ${fa(G.earned.darik)} دریک — 🔥 ${fa(G.earned.niyayesh)} نیایش`;
+  const tile = (n, label) => `<div><b>${fa(n)}</b><span>${label}</span></div>`;
+  $('msg').innerHTML = `<b class="reason">${reason}</b><div class="tiles">${tile(G.wave, 'موج')}${tile(G.earned.kills, 'دشمن')}${tile(G.earned.darik, 'دَریک')}${tile(G.earned.niyayesh, 'نیایش')}</div>`;
   setTimeout(() => $('overlay').hidden = false, 500);
 }
 function startRun() { paused = false; showExit(true); newRun(); resetView(); $('overlay').hidden = true; $('home').hidden = true; running = true; }
 function drawHome() {
   if ($('home').hidden) return;
-  $('playerName').textContent = '👤 ' + playerName();
-  $('wallet').textContent = '🪙 دریک ' + fa(profile.darik) + ' — 🔥 نیایش ' + fa(profile.niyayesh);
+  $('playerName').textContent = playerName();
+  $('wDarik').textContent = fa(profile.darik);
+  $('wNiyayesh').textContent = fa(profile.niyayesh);
 }
 $('startBtn').onclick = () => { if (paused) { paused = false; running = true; $('overlay').hidden = true; } else startRun(); };
 $('playBtn').onclick = startRun;
@@ -402,11 +487,12 @@ function setName(n) { profile.nick = clip(n.trim()); save(); submitScore(true); 
 /* عکس پروفایل: عکس تلگرام، یا عکس کوچک‌شده‌ی انتخابی کاربر */
 const PHOTO_KEY = 'parseh_photo';
 let customPhoto = '';
+const userIcon = $('profileBtn').innerHTML;
 function showPhoto() {
   const src = customPhoto || (tgUser && tgUser.photo_url) || '';
   const btn = $('profileBtn'), pre = $('photoPreview');
   pre.hidden = !src; if (src) pre.src = src;
-  btn.textContent = '👤';
+  btn.innerHTML = userIcon;
   if (!src) return;
   const img = new Image(); img.className = 'avatar'; img.alt = '';
   img.onload = () => btn.replaceChildren(img); img.src = src;
@@ -468,7 +554,31 @@ $('boardClose').onclick = () => $('boardBox').hidden = true;
 $('profileBtn').onclick = () => { submitScore(true); $('nameInput').value = playerName(); $('profileBox').hidden = false; };
 $('nameSave').onclick = () => setName($('nameInput').value);
 $('nameReset').onclick = () => setName('');
-$('profileBox').onclick = e => { if (e.target === $('profileBox')) $('profileBox').hidden = true; };
+/* تنظیمات و بستن پنجره‌ها */
+$('settingsBtn').onclick = () => { showQuality(); $('settingsBox').hidden = false; };
+for (const id of ['profileBox', 'settingsBox']) $(id).onclick = e => { if (e.target === $(id)) $(id).hidden = true; };
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => $(b.dataset.close).hidden = true);
+$('version').textContent = 'نسخه‌ی ' + VERSION.replace(/\d/g, d => fa(+d)).replace(/\./g, '٫');
+
+/* کیفیت گرافیک: به گوشی بستگی دارد، پس فقط روی همین دستگاه ذخیره می‌شود */
+const QUALITY_KEY = 'parseh_quality';
+const QUALITY_NOTE = {
+  low:'سبک و روان‌تر، مناسب گوشی‌های ضعیف: وضوح کمتر، بدون سایه و ریزه‌جلوه‌ها.',
+  medium:'گرافیک کامل شهر: سایه‌ها، گلبرگ‌ها، فواره و کبوترها.'
+};
+let qualityName = 'medium';
+try { if (localStorage.getItem(QUALITY_KEY) === 'low') qualityName = 'low'; } catch (e) {}
+function showQuality() {
+  document.querySelectorAll('[data-q]').forEach(b => b.setAttribute('aria-pressed', b.dataset.q === qualityName));
+  $('qualityNote').textContent = QUALITY_NOTE[qualityName];
+}
+document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
+  if (b.dataset.q === 'high') return toast('کیفیت پیشرفته به‌زودی اضافه می‌شود');
+  qualityName = b.dataset.q;
+  try { localStorage.setItem(QUALITY_KEY, qualityName); } catch (e) {}
+  if (has3d) setQuality(qualityName);
+  showQuality();
+});
 document.querySelectorAll('[data-lock]').forEach(b => b.onclick = () => toast('🔒 ' + b.dataset.lock + ' به‌زودی باز می‌شود'));
 $('farrBtn').onclick = useFarr;
 $('homeBtn').onclick = () => lookAt(G.player.x, G.player.y);
@@ -506,7 +616,7 @@ function tapGoal(x, y) {
 function fail(e) { console.error(e); $('playBtn').textContent = 'نمای سه‌بعدی باز نشد'; }
 let has3d = false;
 try {
-  newRun(); initView(); initTouch(tap); has3d = true;
+  newRun(); setQuality(qualityName); initView(); initTouch(tap); has3d = true;
   addEventListener('resize', resize);
   loadModels().then(() => { addScenery(); artReady = true; enablePlay(); }).catch(fail);
 } catch (e) { fail(e); }

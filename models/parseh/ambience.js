@@ -41,7 +41,7 @@ export function ambience(root, { water, flames, glows }, uWet) {
     const p = new T.Points(g, mat); p.frustumCulled = false; root.add(p); return p;
   };
   const glowMat = new T.PointsMaterial({ map:glowTexture(), color:'#ffb347', size:80, transparent:true, opacity:.42, depthWrite:false, blending:T.AdditiveBlending });
-  points(halo, glowMat);
+  const haloPts = points(halo, glowMat);
 
   /* گلبرگ انار و شکوفه */
   let seed = 3; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -71,7 +71,12 @@ export function ambience(root, { water, flames, glows }, uWet) {
   const birds = new T.InstancedMesh(bg, new T.MeshBasicMaterial({ color:'#fbf8ef', side:T.DoubleSide }), 9);
   birds.frustumCulled = false; root.add(birds);
 
-  return t => {
+  /* در کیفیت اقتصادی، آب و آتش می‌مانند و ریزه‌جلوه‌ها خاموش می‌شوند */
+  let extras = true;
+  const soft = [haloPts, petalMesh, dropPts, birds];
+  const setEffects = on => { extras = on; soft.forEach(m => m.visible = on); };
+
+  const update = t => {
     tex.offset.set((t * .016) % 1, (t * .07) % 1);
     flames.forEach((f, i) => layers.forEach((m, k) => {
       const s = f.s * (1 + Math.sin(t * (9 + k * 2) + i * 1.7 + k) * .13);
@@ -79,6 +84,7 @@ export function ambience(root, { water, flames, glows }, uWet) {
       o.scale.set(f.s, s * (1 + Math.sin(t * 13 + i) * .08), f.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix);
     }));
     layers.forEach(m => m.instanceMatrix.needsUpdate = true);
+    if (!extras) return;
     glowMat.opacity = .38 + Math.sin(t * 7.3) * .05;
     petals.forEach((p, i) => {
       const y = F + 6 + ((p.y - t * p.v) % 300 + 300) % 300;
@@ -99,4 +105,5 @@ export function ambience(root, { water, flames, glows }, uWet) {
     }
     birds.instanceMatrix.needsUpdate = true;
   };
+  return { update, setEffects };
 }

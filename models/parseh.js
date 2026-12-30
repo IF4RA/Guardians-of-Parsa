@@ -39,10 +39,11 @@ export default ({ R }) => {
   chunk(b => { lights(b, flames, glows); channel(b, water, weather); }, false);
   root.add(floorMesh(uWet));
 
-  const update = ambience(root, { water, flames, glows }, uWet);
+  const { update, setEffects } = ambience(root, { water, flames, glows }, uWet);
   update(0);
   root.scale.set(R / window.CITY.R, 1, R / window.CITY.R);
   root.userData.update = update;
+  root.userData.setQuality = q => setEffects(q.effects);
   root.userData.weather = weather;
   return root;
 };
