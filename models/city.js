@@ -3,40 +3,45 @@
    مدل سه‌بعدی (models/parseh*.js) هم از همین اعداد استفاده می‌کند تا دیدن و برخورد یکی باشند.
    مختصات: x به شرق، y به جنوب (در سه‌بعدی همان z). */
 const CITY = (() => {
-  const R = 980, T = 120, H = 156, FLOOR = 7, BODY = 22, RANGE = 1580;   // شعاع، پهنا و بلندی دیوار
+  const R = 1028, T = 84, H = 156, FLOOR = 7, BODY = 22, RANGE = 1630;    // شعاع، پهنا و بلندی دیوار
   const inner = R - T / 2, outer = R + T / 2;
   const GATES = [0, Math.PI / 2, Math.PI, Math.PI * 1.5];                 // شرق، جنوب، غرب، شمال
-  const GATE = { half:65, towerW:150, towerD:176, front:40 };              // نیم‌دهانه، پهنا و ژرفای هر برجک، پیش‌آمدگی تندیس‌ها
-  const STAIR = { width:72, from:232, run:250, landing:74 };               // فاصله‌ها روی کمان دیوار از محور دروازه
-  const WALK = { min:R - 36, max:R + 28 };                                 // نوار قابل راه‌رفتن بالای دیوار
+  const GATE = { half:65, towerW:150, towerD:156, front:40 };              // نیم‌دهانه، پهنا و ژرفای هر برجک، پیش‌آمدگی تندیس‌ها
+  const STAIR = { width:72, from:250, run:250, landing:74 };               // فاصله‌ها روی کمان دیوار از محور دروازه
+  const WALK = { min:inner + 16, max:outer - 20 };                         // نوار قابل راه‌رفتن بالای دیوار
+  const DOOR = R - GATE.towerD / 2;                                        // فاصله‌ی سطح درها از میانه‌ی شهر، روی محور دروازه
 
   /* ---------- نقشه‌ی درون شهر (هر چیزی اینجا باشد، نمی‌شود از میانش گذشت) ---------- */
   const PLAN = {
-    tomb:     { x:0, y:-10, w:320, d:300 },          // آرامگاه کوروش
+    tomb:     { x:0, y:0, w:320, d:300 },            // آرامگاه کوروش (دلِ شهر)
     pool:     { x:0, y:300, w:230, d:170 },          // حوض روبه‌روی آرامگاه
-    audience: { x:545, y:20, w:300, d:400 },         // کاخ بارعام (شرق)
-    palace:   { x:-545, y:20, w:300, d:400 },        // کاخ P (غرب)
+    audience: { x:545, y:0, w:300, d:400 },          // کاخ بارعام (شرق)، روی محور خیابان
+    palace:   { x:-545, y:0, w:300, d:400 },         // کاخ P (غرب)، قرینه‌ی بارعام
     temple:   { x:0, y:-660, w:290, d:170 },         // آتشکده
     templePool: { x:0, y:-500, r:34 },
     portal:   { y:-420, gap:100, w:40, d:34 },        // سردر آتشکده
-    channel:  { from:-178, to:-398, w:46 },          // جوی باغ (کم‌عمق، از رویش می‌شود گذشت)
+    channel:  { from:-170, to:-398, w:46 },          // جوی باغ (کم‌عمق، از رویش می‌شود گذشت)
+    ring:     { r0:838, r1:906 },                    // نوار نقش‌دار دورتادور شهر؛ باغچه‌ها درون آن می‌مانند
+    bed:      { at:448, r:168, small:{ x:320, y:640, r:66 } },   // باغچه‌ها: قرینه نسبت به هر دو محور و قطرها
     cypress: [], pomegranate: [], brazier: [], lamp: []
   };
   const both = (list, x, ys) => ys.forEach(y => list.push([x, y], [-x, y]));
+  const quad = fn => { for (const sx of [-1, 1]) for (const sy of [-1, 1]) fn(sx, sy); };
   both(PLAN.cypress, 66, [-240, -295, -350]);
   both(PLAN.cypress, 152, [-236, -288, -340, -392]);
   both(PLAN.cypress, 225, [-560, -625, -690]);
   both(PLAN.cypress, 134, [500, 610, 720]);
-  for (const sx of [-1, 1]) for (const x of [760, 832]) for (const y of [-108, 108]) PLAN.cypress.push([sx * x, y]);
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-    PLAN.cypress.push([sx * 585, sy * 385], [sx * 660, sy * 320], [sx * 330, sy * 640], [sx * 405, sy * 600]);
-    for (const [dx, dy] of [[0, 0], [75, -38], [-64, 52], [36, 84], [-48, -74], [-128, -8]]) PLAN.pomegranate.push([sx * (455 + dx), sy * (475 + dy)]);
-    PLAN.brazier.push([sx * 186, sy > 0 ? 150 : -168]);
-  }
+  for (const x of [785, 875]) quad((sx, sy) => PLAN.cypress.push([sx * x, sy * 108]));
+  quad((sx, sy) => {
+    for (const [x, y] of [[410, 655], [268, 520]]) PLAN.cypress.push([sx * x, sy * y], [sx * y, sy * x]);
+    const at = PLAN.bed.at;
+    for (const [dx, dy] of [[0, 0], [70, -40], [-40, 70], [62, 62], [-62, -62], [-110, -10], [-10, -110]]) PLAN.pomegranate.push([sx * (at + dx), sy * (at + dy)]);
+    PLAN.brazier.push([sx * 186, sy * 170]);
+    for (const x of [740, 830, 920]) PLAN.lamp.push([sx * x, sy * 72]);
+  });
   both(PLAN.pomegranate, 109, [-268, -322, -376]);
   for (const g of GATES) for (const s of [-1, 1]) PLAN.brazier.push([Math.cos(g) * 788 - Math.sin(g) * 108 * s, Math.sin(g) * 788 + Math.cos(g) * 108 * s]);
   both(PLAN.lamp, 86, [470, 562, 654, 746]);
-  for (const sx of [-1, 1]) for (const x of [722, 800]) for (const y of [-72, 72]) PLAN.lamp.push([sx * x, y]);
 
   const solidBoxes = [PLAN.tomb, PLAN.pool, PLAN.audience, PLAN.palace, PLAN.temple,
     ...[-1, 1].map(s => ({ x:s * (PLAN.portal.gap + PLAN.portal.w / 2), y:PLAN.portal.y, w:PLAN.portal.w, d:PLAN.portal.d }))];
@@ -65,10 +70,50 @@ const CITY = (() => {
     STAIRS.push({ gate, side, seg, len, start:{ ...polar(pts[0][0], rs), lvl:'g' }, end:polar(pts[4][0], pts[4][1]) });
   }));
   const along = (st, x, y) => st.side * wrap(Math.atan2(y, x) - st.gate) * R;   // فاصله روی کمان از محور دروازه
-  function stairAt(x, y) {
+  function stairAt(x, y) {                                // پلکانی که این نقطه روی آن (یا پای آن) است
     const r = Math.hypot(x, y);
     if (r > inner + 4 || r < inner - STAIR.width - 10) return null;
-    return STAIRS.find(st => { const d = along(st, x, y); return d > STAIR.from && d < STAIR.from + STAIR.run + STAIR.landing; }) || null;
+    return STAIRS.find(st => { const d = along(st, x, y); return d > STAIR.from - 40 && d < STAIR.from + STAIR.run + STAIR.landing; }) || null;
+  }
+  const stairHeight = (st, x, y) => FLOOR + (H - FLOOR) * clamp((along(st, x, y) - STAIR.from) / STAIR.run, 0, 1);
+  const stairGoal = (st, up) => up                        // مقصد روی همان پلکان: سرِ آن یا پای آن
+    ? { ...polar(Math.atan2(st.end.y, st.end.x), clamp(Math.hypot(st.end.x, st.end.y), WALK.min, WALK.max)), lvl:'w', stair:STAIRS.indexOf(st) }
+    : { x:st.start.x, y:st.start.y, lvl:'g', stair:STAIRS.indexOf(st) };
+
+  /* ---------- درهای دروازه: بسته‌اند و فقط برای کسی که قصد گذشتن دارد باز می‌شوند ---------- */
+  const doors = [0, 0, 0, 0];                             // 0 بسته تا 1 باز
+  const DOOR_TIME = .45;
+  function doorOnWay(a, b) {                              // کدام دروازه؟ اگر راه a تا b از سطح در بگذرد
+    for (let i = 0; i < GATES.length; i++) {
+      const s = gateFrame(a.x, a.y, GATES[i]), e = gateFrame(b.x, b.y, GATES[i]);
+      if (s.p <= 0 || (s.p < DOOR) === (e.p < DOOR)) continue;
+      const v = s.v + (e.v - s.v) * (DOOR - s.p) / (e.p - s.p);
+      if (Math.abs(v) < GATE.half) return i;
+    }
+    return -1;
+  }
+  function doorAhead(u, pts, reach) {                     // دروازه‌ای که در reach واحدِ بعدیِ راه است
+    let at = u;
+    for (const q of pts) {
+      const d = dist(at, q), k = Math.min(1, reach / (d || 1));
+      const i = doorOnWay(at, { x:at.x + (q.x - at.x) * k, y:at.y + (q.y - at.y) * k });
+      if (i >= 0) return i;
+      if ((reach -= d) <= 0) break;
+      at = q;
+    }
+    return -1;
+  }
+  function updateDoors(units, dt) {
+    for (let i = 0; i < GATES.length; i++) {
+      const want = units.some(u => {
+        if (u.going === i) return true;                   // دارد به سوی همین در می‌رود
+        if (u.lvl !== 'g' || !doors[i]) return false;     // ایستاده در گذرگاه: در رویش بسته نشود
+        const { p, v } = gateFrame(u.x, u.y, GATES[i]);
+        return p > DOOR - 85 && p < R + GATE.towerD / 2 && Math.abs(v) < GATE.half + 45;
+      });
+      doors[i] = clamp(doors[i] + (want ? dt : -dt) / DOOR_TIME, 0, 1);
+    }
+    for (const u of units) u.going = -1;
   }
 
   /* ---------- کجا می‌شود روی زمین ایستاد ---------- */
@@ -195,6 +240,9 @@ const CITY = (() => {
     if (!u.route || !u.route.pts.length || Math.hypot(u.route.x - goal.x, u.route.y - goal.y) > 30)
       u.route = { x:goal.x, y:goal.y, pts:findPath(u, snap(goal.x, goal.y)) };
     const pts = u.route.pts;
+    u.going = doorAhead(u, pts, 190);                     // در این دروازه باید باز شود
+    const near = doorAhead(u, pts, 34);
+    if (near >= 0 && doors[near] < .85) return false;     // پشت در می‌ماند تا باز شود
     while (pts.length && step > 0) {
       const p = pts[0], dx = p.x - u.x, dy = p.y - u.y, d = Math.hypot(dx, dy);
       face(u, dx, dy);
@@ -235,6 +283,7 @@ const CITY = (() => {
   }
   const ringLength = (a, b) => Math.abs(wrap(Math.atan2(b.y, b.x) - Math.atan2(a.y, a.x))) * R;
   function pickStair(u, goal, fromWall) {
+    if (goal.stair !== undefined) return goal.stair;      // بازیکن خودِ پلکان را لمس کرده
     const key = goal.lvl + Math.round(goal.x / 60) + ',' + Math.round(goal.y / 60);
     if (u.via && u.via.key === key) return u.via.i;
     let best = 0, cost = Infinity;
@@ -279,12 +328,16 @@ const CITY = (() => {
     return r >= inner - 4 && r <= outer + 4;
   }
   function attackRadius(a) {                              // دشمن کجا می‌ایستد تا به دیوار بکوبد
-    const tower = GATES.some(g => { const d = wrap(a - g); const v = Math.abs(Math.sin(d)) * R; return Math.cos(d) > 0 && v > GATE.half && v < GATE.half + GATE.towerW + 30; });
-    return tower ? R + GATE.towerD / 2 + GATE.front + 28 : outer + 30;
+    for (const g of GATES) {
+      const d = wrap(a - g), v = Math.abs(Math.sin(d)) * R;
+      if (Math.cos(d) <= 0 || v >= GATE.half + GATE.towerW + 30) continue;
+      return R + GATE.towerD / 2 + (v > GATE.half ? GATE.front + 28 : 14);   // جلوی تندیس‌ها، یا دمِ گذرگاه
+    }
+    return outer + 30;
   }
 
-  return { R, T, H, FLOOR, inner, outer, GATES, GATE, STAIR, STAIRS, PLAN, WALK,
-    walkable, snap, findPath, move, height, walkGoal, onTop, stairAt, attackRadius };
+  return { R, T, H, FLOOR, RANGE, inner, outer, GATES, GATE, STAIR, STAIRS, PLAN, WALK, DOOR, doors,
+    walkable, snap, findPath, move, height, walkGoal, onTop, stairAt, stairHeight, stairGoal, updateDoors, attackRadius };
 })();
 if (typeof window !== 'undefined') window.CITY = CITY;
 if (typeof module !== 'undefined') module.exports = CITY;

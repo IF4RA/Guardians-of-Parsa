@@ -1,16 +1,16 @@
-// چهار دروازه: دو برجک با ستون‌های دوگاو، پل باریک، درهای آهنی و نمای ویژه‌ی هر سو
+// چهار دروازه: دو برجک با ستون‌های دوگاو، پل باریک، درهای آهنیِ بازشو و نمای ویژه‌ی هر سو
 // شرق: مرد بالدار دروازه‌ی R پاسارگاد — جنوب: لاماسو — غرب: گاوهای دروازه‌ی ملل — شمال: فروهر و آتشدان
-import { RECT } from './art.js';
+import { RECT, MOD, MODS } from './art.js';
 import { C, sub, merlon, finial, rosette3d, faravahar3d, column, colossus, cypress } from './parts.js';
 
-const { R, H, GATES, GATE } = window.CITY;
+const { R, H, GATES, GATE, inner, outer } = window.CITY;
 const KIND = ['E', 'S', 'W', 'N'];
 const TINT = { E:C.turq, S:C.lapis, W:C.red, N:C.night };
 const D = GATE.towerD / 2, TOP = H - 16;
 
 function tower(b, m, kind, weather) {
-  const cx = m * 140, face = RECT['face' + kind], side = sub(RECT.panel2, m > 0 ? 340 : 900, 0, 325, 288);
-  b.box(C.stone, 150, H, GATE.towerD, [cx, H / 2, 0], 0, { pz:face, nz:sub(RECT.panel1, 200, 0, 277, 288), px:side, nx:side, py:RECT.paving });
+  const cx = m * 140, face = RECT['face' + kind], side = MOD(m > 0 ? MODS.beasts : MODS.royal);   // هر وجه یک نگاره‌ی کامل
+  b.box(C.stone, 150, H, GATE.towerD, [cx, H / 2, 0], 0, { pz:face, nz:MOD(MODS.guards), px:side, nx:side, py:RECT.paving });
   b.box(C.shade, 156, 16, GATE.towerD + 8, [cx, 8, 0]);
   /* قاب دهانه و گیلویی شیاردار */
   for (const s of [-1, 1]) b.box(C.light, 9, TOP, 9, [cx + s * 72, TOP / 2, D + 1]);
@@ -26,10 +26,16 @@ function tower(b, m, kind, weather) {
   for (let x = -60; x <= 60; x += 30) merlon(b, [cx + x, H + 12, D + 2], 0, .95);
   b.box(C.stone, 160, 8, 8, [cx, H + 4, -D - 2]);
   for (let x = -64; x <= 64; x += 21) merlon(b, [cx + x, H + 8, -D - 2], 0, .55, C.light, 12);
-  for (const z of [-D + 8, D - 8]) b.box(C.stone, 9, 12, 20, [m * 216, H + 6, z]);
+  /* دیوارک پهلوی برجک: جان‌پناه دیوار را تا نمای برجک می‌رساند، بی‌آنکه راه را ببندد */
+  const out = outer - R - 7, inn = R - inner - 1;
+  b.box(C.stone, 9, 13, D - out, [m * 218, H + 6.5, (out + D) / 2]);
+  merlon(b, [m * 218, H + 13, (out + D) / 2], Math.PI / 2, .7, C.light, 8);
+  b.box(C.stone, 9, 7, D - inn, [m * 218, H + 3.5, -(inn + D) / 2]);
+  merlon(b, [m * 218, H + 7, -(inn + D) / 2], Math.PI / 2, .5, C.light, 8);
   /* ستون‌های بلند دروازه‌ی ملل در جلو، پایه‌های همای در پشت */
   for (const u of [86, 194]) {
     column(b, m * u, H, D - 22, 122, { stem:kind === 'N' ? C.white : C.light, base:kind === 'E' ? C.black : C.shade });
+    if (u > 100) continue;                                  // کنار دیوار چیزی سر راه نباشد
     b.box(C.light, 20, 30, 20, [m * u, H + 15, -D + 18]);
     b.box(TINT[kind], 22, 6, 22, [m * u, H + 33, -D + 18]);
     b.ball(C.light, 8, [m * u, H + 43, -D + 18], [.9, 1.15, .9], 8);
@@ -46,12 +52,20 @@ function tower(b, m, kind, weather) {
   finial(b, fx, H + 126, z, 5.5);
 }
 
-function door(b, m) {                                          // لنگه‌ی آهنی بازشده رو به درون شهر
-  const dx = m * .42, dz = -.908, w = 62, h = 134;
-  const at = [m * GATE.half + dx * w / 2, h / 2 + 8, -D + dz * w / 2];
-  b.box(C.iron, w, h, 7, at, Math.atan2(-dz, dx), { pz:RECT.door, nz:RECT.door });
+const LEAF = { w:GATE.half - .4, h:134 };
+function hinge(b, m) {                                         // پاشنه‌ی ثابت در
   for (const y of [28, 78, 128]) b.cyl(C.bronze, 5, 5, 10, [m * GATE.half, y, -D], 8);
-  b.ball(C.gold, 4, [m * GATE.half, h + 12, -D], null || [1, 1, 1], 6);
+  b.ball(C.gold, 4, [m * GATE.half, LEAF.h + 12, -D], [1, 1, 1], 6);
+}
+/* لنگه‌ی آهنی، جدا از دروازه تا بچرخد؛ مبدأ روی پاشنه و پهنا در سوی x */
+export function doorLeaf(b) {
+  b.box(C.iron, LEAF.w, LEAF.h, 7, [LEAF.w / 2, LEAF.h / 2 + 8, 0], 0, { pz:RECT.door, nz:RECT.door });
+}
+/* جای پاشنه و زاویه‌ی بسته و باز (رو به درون شهر) برای لنگه‌ی m از دروازه‌ی i */
+export function doorPose(i, m) {
+  const g = GATES[i], ry = Math.PI / 2 - g, x = m * GATE.half, z = -D;
+  const at = [Math.cos(g) * R + x * Math.cos(ry) + z * Math.sin(ry), 0, Math.sin(g) * R - x * Math.sin(ry) + z * Math.cos(ry)];
+  return { at, closed:ry + (m > 0 ? Math.PI : 0), open:ry + Math.atan2(.908, m * .42) };
 }
 
 function statues(b, m, kind, flames, at) {
@@ -110,7 +124,7 @@ export function gate(b, i, flames, weather) {
   b.group(origin, ry, () => {
     for (const m of [-1, 1]) {
       tower(b, m, kind, local);
-      door(b, m);
+      hinge(b, m);
       statues(b, m, kind, flames, at);
     }
     bridge(b, kind, local);

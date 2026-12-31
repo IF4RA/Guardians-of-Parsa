@@ -30,15 +30,28 @@ function applyQuality() {
 }
 
 /* ---------- مدل‌ها ---------- */
+const MUST = ['ground', 'parseh'];                          // بدون این‌ها بازی معنا ندارد
+/* اینترنت ضعیف: هر فایل تا سه بار امتحان می‌شود و هیچ درخواستی بی‌پایان نمی‌ماند */
+async function retry(fn, tries = 3, limit = 25000) {
+  for (let i = 0; ; i++) {
+    let timer;
+    try {
+      return await Promise.race([fn(i), new Promise((_, no) => timer = setTimeout(() => no(new Error('timeout')), limit))]);
+    } catch (e) {
+      if (i >= tries - 1) throw e;
+      await new Promise(ok => setTimeout(ok, 700 << i));
+    } finally { clearTimeout(timer); }
+  }
+}
 async function loadModel(id, def) {
   let obj, clips = [];
   try {
     const url = new URL('models/' + def.file, document.baseURI).href;
     if (def.file.endsWith('.js')) {
-      const make = (await import(url)).default;
+      const make = (await retry(i => import(i ? url + '?retry=' + i : url))).default;   // آدرس تازه، چون مرورگر خطای import را نگه می‌دارد
       obj = make({ R:CFG.R, EDGE:CFG.EDGE, gates:CFG.GATES });
     } else {
-      const gltf = await new THREE.GLTFLoader().loadAsync(url);
+      const gltf = await retry(() => new THREE.GLTFLoader().loadAsync(url));
       const inner = gltf.scene; clips = gltf.animations;
       inner.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
       inner.rotation.y = (def.rotateY || 0) * Math.PI / 180;
@@ -50,6 +63,7 @@ async function loadModel(id, def) {
       }
     }
   } catch (e) {                                            // جایگزین ساده
+    if (MUST.includes(id)) throw e;
     console.warn('model', id, e.message);
     const h = def.height || 1;
     obj = new THREE.Mesh(new THREE.BoxGeometry(h * .4, h, h * .4).translate(0, h / 2, 0), new THREE.MeshLambertMaterial({ color:0x884422 }));
@@ -57,7 +71,7 @@ async function loadModel(id, def) {
   models[id] = { obj, clips };
 }
 async function loadModels() {
-  const list = await fetch('models/manifest.json', { cache:'no-cache' }).then(r => r.json());
+  const list = await retry(() => fetch('models/manifest.json', { cache:'no-cache' }).then(r => r.ok ? r.json() : Promise.reject(new Error('manifest ' + r.status))));
   await Promise.all(Object.entries(list).map(([id, def]) => loadModel(id, def)));
 }
 function instance(id) {
@@ -69,8 +83,16 @@ function instance(id) {
 }
 
 /* ---------- صحنه ---------- */
+function makeRenderer() {                                   // اگر گوشی تنظیمِ کامل را نپذیرفت، ساده‌تر امتحان می‌شود
+  let error;
+  for (const options of [{ antialias:true, powerPreference:'high-performance' }, { antialias:false }, { antialias:false, precision:'mediump', stencil:false }]) {
+    try { return new THREE.WebGLRenderer({ canvas:cv, ...options }); } catch (e) { error = e; }
+  }
+  throw error;
+}
 function initView() {
-  renderer = new THREE.WebGLRenderer({ canvas:cv, antialias:true, powerPreference:'high-performance' });
+  renderer = makeRenderer();
+  cv.addEventListener('webglcontextlost', e => e.preventDefault());   // تا بعد از برگشتن به بازی دوباره رسم شود
   renderer.shadowMap.enabled = true;
   scene = new THREE.Scene(); scene.background = new THREE.Color('#dfe6ea');
   camera = new THREE.PerspectiveCamera(FOV, 1, 10, 30000); camera.rotation.order = 'YXZ';
@@ -122,7 +144,7 @@ function updateCamera() {
   sun.target.position.set(cam.x, 0, cam.y); sun.position.set(cam.x - 1500, 2500, cam.y + 900);
   sc.left = sc.bottom = -span; sc.right = sc.top = span; sc.near = 100; sc.far = 6500; sc.updateProjectionMatrix();
 }
-function resetView() { cam.x = 0; cam.y = 600; cam.yaw = 0; cam.tilt = 0; setZoom(1); }
+function resetView() { cam.x = 0; cam.y = 640; cam.yaw = 0; cam.tilt = 0; setZoom(1); }
 function lookAt(x, y) { cam.x = x; cam.y = y; updateCamera(); }
 
 const v3 = () => new THREE.Vector3();
@@ -191,6 +213,7 @@ function render(t) {
   rings.me.scale.setScalar(G.farr.active > 0 ? 1.2 + Math.sin(t * 8) * .08 : 1);
   setRing(rings.move, !!p.move && p.hp > 0, p.move);
   setRing(rings.focus, !!p.focus && p.focus.hp > 0, p.focus);
+  if (parts.parseh && parts.parseh.obj.userData.setDoors) parts.parseh.obj.userData.setDoors(CITY.doors);
   for (const part of Object.values(parts)) {
     if (part.obj.userData.update) part.obj.userData.update(t);
     if (part.mixer) part.mixer.update(dt);
@@ -245,14 +268,18 @@ function drawIndicators() {              // هشدار حمله‌ی خارج ا
 }
 
 /* ---------- شخصیت سه‌بعدی در صفحه‌ی ورودی ---------- */
-let home = null, homeAng = 0;
+let home = null, homeAng = 0, homeBroken = false;
 {
   const c = document.getElementById('heroCv'); let px = null;
   c.addEventListener('pointerdown', e => { px = e.clientX; try { c.setPointerCapture(e.pointerId); } catch (err) {} });
   c.addEventListener('pointermove', e => { if (px === null) return; homeAng += (e.clientX - px) * 0.012; px = e.clientX; });
   const end = () => { px = null; }; c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
 }
-function renderHome(t) {
+function renderHome(t) {                                    // پیش‌نمایش است؛ خرابی‌اش نباید جلوی بازی را بگیرد
+  if (homeBroken) return;
+  try { drawHero(t); } catch (e) { homeBroken = true; console.warn('hero preview', e.message); }
+}
+function drawHero(t) {
   const c = document.getElementById('heroCv'), w = c.clientWidth, h = c.clientHeight;
   if (!models.player || !w || !h) return;
   if (!home) {

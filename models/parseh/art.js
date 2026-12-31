@@ -3,14 +3,20 @@ const T = window.THREE;
 
 /* جای هر تصویر در اطلس ۲۰۴۸×۲۰۴۸: [x, y, پهنا, بلندی] */
 export const RECT = {
-  panel0:[0, 0, 2048, 288], panel1:[0, 288, 2048, 288], panel2:[0, 576, 2048, 288],
-  centre:[0, 864, 600, 288], script:[600, 864, 424, 288], stair:[1024, 864, 1024, 288],
+  friezes:[0, 0, 2048, 576],                                 // قاب‌های نگاره (با MOD)
+  centre:[0, 864, 600, 288], script:[600, 864, 424, 288], stair:[1024, 864, 626, 288],
+  stairEnd:[1888, 1152, 160, 288],
   faceS:[0, 1152, 384, 400], faceE:[384, 1152, 384, 400], faceW:[768, 1152, 384, 400], faceN:[1152, 1152, 384, 400],
   door:[1536, 1152, 192, 400], banner:[1728, 1152, 160, 400],
   crestS:[0, 1552, 512, 184], crestE:[512, 1552, 512, 184], crestW:[1024, 1552, 512, 184], crestN:[1536, 1552, 512, 184],
   ashlar:[0, 1744, 640, 256], paving:[640, 1744, 256, 256], roof:[896, 1744, 256, 256],
   rosettes:[1152, 1744, 896, 64], lotus:[1152, 1808, 896, 64], boteh:[1152, 1872, 896, 64]
 };
+/* دیوارنگاره‌ها قاب‌قاب‌اند: هر قاب یک تصویر کامل است و هیچ‌وقت بریده نمی‌شود */
+export const MODS = { bull:0, soldiers:1, beasts:2, ram:3, royal:4, horse:5, guards:6, camel:7, lions:8, court:9, plain:10, cypress:11 };
+export const FRIEZE_ORDER = [MODS.bull, MODS.soldiers, MODS.beasts, MODS.ram, MODS.royal, MODS.horse, MODS.guards, MODS.camel, MODS.lions, MODS.court];
+const MW = 272, PITCH = 292;
+export const MOD = i => [(i % 7) * PITCH + 10, Math.floor(i / 7) * 288, i === MODS.cypress ? 132 : MW, 288];
 
 const C = { stone:'#d6bf8c', stoneHi:'#f3e4b9', stoneLo:'#b1955f', fig:'#ead9a9', line:'rgba(92,62,28,.85)',
   lapis:'#2e5a8c', night:'#1c2f55', ochre:'#c4872b', red:'#a3493a', teal:'#3f877d', gold:'#dcaa3e', brown:'#6d4a27',
@@ -345,53 +351,75 @@ function frieze(g, x, y, w, h, kind) {
 
 /* ---------- تابلوهای دیوار ---------- */
 const UP = 130, LOW = 252;                                     // خط زمین دو ردیف
-function panelBase(g, r) {
-  const [x, y, w, h] = r;
-  stone(g, x, y, w, h);
-  groove(g, x, y + 22, w);
-  for (let cx = x + 16; cx < x + w - 8; cx += 25) rosette(g, cx, y + 144, 9.5);
-  groove(g, x, y + 130, w); groove(g, x, y + 156, w); groove(g, x, y + LOW + 2, w);
-}
-function delegations(g, y, x0, x1, variant) {                  // هیئت‌های هدیه‌آور، هر گروه با سرو جدا می‌شود
-  const robes = [C.red, C.lapis, C.teal, C.ochre, C.fig];
-  const gifts = ['vessel', 'jar', 'cloth', 'bowl', 'tusk'];
-  let x = x0 + 24, k = variant;
-  const s = .455;
-  while (x < x1 - 40) {
-    cypress(g, x, y, .55); x += 40;
-    if (x > x1 - 210) { while (x < x1 - 20) { man(g, x, y, s, 'p', { hold:'spear', bow:true }); x += 46; } break; }
-    man(g, x, y, s, k % 2 ? 'm' : 'p', { hold:'staff', robe:k % 2 ? C.ochre : C.fig }); x += 50;
-    const hat = ['band', 'cap', 'point', 'band', 'point'][k % 5], robe = robes[k % 5];
-    if (k % 2 === 0) { beast(g, ['bull', 'ram', 'horse', 'camel'][(k / 2) % 4 | 0], x + 42, y, .72); man(g, x + 92, y, s, 'm', { robe, hat, coat:robes[(k + 2) % 5] }); x += 128; }
-    for (let i = 0; i < 2 + (k % 2); i++) { man(g, x, y, s, i % 2 === k % 2 ? 'm' : 'p', { robe, hat, hold:gifts[(k + i) % 5], beard:(k + i) % 4 !== 3 }); x += 50; }
-    k++;
+function frame(g, x, y, w, seats) {                           // خط‌های افقی در همه‌ی قاب‌ها هم‌ترازند
+  for (const yy of [22, UP, 156, LOW + 2]) groove(g, x, y + yy, w);
+  for (const cx of [x + 4, x + w - 9]) {
+    g.fillStyle = 'rgba(95,66,30,.6)'; g.fillRect(cx, y + 24, 3, LOW - 22);
+    g.fillStyle = 'rgba(255,247,215,.85)'; g.fillRect(cx + 3, y + 24, 2, LOW - 22);
   }
+  for (const dx of seats) rosette(g, x + w / 2 + dx, y + 144, 9.5);
 }
-function panel(g, idx) {
-  const r = RECT['panel' + idx], [x, y, w] = r;
-  panelBase(g, r);
-  if (idx === 0) {
-    delegations(g, y + UP - 2, x, x + w, 0);
-    delegations(g, y + LOW, x, x + w, 3);
-  } else if (idx === 1) {                                      // سربازان جاویدان و خدمتکاران
-    for (let i = 0, cx = x + 30; cx < x + w - 20; i++, cx += 43) {
-      if (i % 9 === 8) { cypress(g, cx, y + UP - 2, .55); continue; }
-      if (i % 2) man(g, cx, y + UP - 2, .462, 'm', { hold:'spear', robe:[C.ochre, C.red, C.teal][i % 3], coat:C.lapis });
-      else man(g, cx, y + UP - 2, .462, 'p', { hold:'spear', bow:true, dots:true, hat:i % 4 ? 'fluted' : 'band', robe:i % 4 ? C.fig : C.cream });
-    }
-    for (let i = 0, cx = x + 34; cx < x + w - 24; i++, cx += 52) {
-      const rise = (i % 6) * 2;
-      g.fillStyle = 'rgba(120,90,48,.45)'; g.fillRect(cx - 24, y + LOW - rise, 48, rise + 2);
-      man(g, cx, y + LOW - rise, .42, i % 2 ? 'm' : 'p', { hold:['jar', 'bowl', 'vessel', 'cloth'][i % 4], robe:[C.teal, C.fig, C.red, C.lapis, C.ochre][i % 5], hat:i % 2 ? 'cap' : 'band', beard:i % 3 !== 0 });
-    }
-  } else {                                                     // شیر و گاو میان سروها
-    delegations(g, y + UP - 2, x, x + w, 6);
-    for (let i = 0, cx = x + 20; cx < x + w - 30; i++) {
-      for (let j = 0; j < 3; j++, cx += 30) cypress(g, cx, y + LOW, .52);
-      if (cx > x + w - 150) break;
-      lionBull(g, cx + 58, y + LOW, .53, i % 2 === 1); cx += 140;
-    }
+const ROBES = [C.red, C.lapis, C.teal, C.ochre, C.fig], GIFTS = ['vessel', 'jar', 'cloth', 'bowl', 'tusk'];
+const SEATS = [-120, -90, -60, -30, 0, 30, 60, 90, 120], SPOTS = [36, 86, 136, 186, 236];
+function delegation(g, x, y, v, animal) {                      // هیئتِ هدیه‌آور: راهنما، پیشکش‌ها و یک جانور
+  const U = y + UP - 2, L = y + LOW, s = .44, robe = ROBES[v % 5], hat = ['band', 'cap', 'point', 'band', 'point'][v % 5];
+  cypress(g, x + 26, U, .55);
+  man(g, x + 66, U, s, v % 2 ? 'm' : 'p', { hold:'staff', robe:v % 2 ? C.ochre : C.fig });
+  [112, 162, 214].forEach((dx, i) => man(g, x + dx, U, s, (v + i) % 2 ? 'm' : 'p', { robe, hat, hold:GIFTS[(v + i) % 5], beard:(v + i) % 4 !== 3 }));
+  man(g, x + 40, L, s, v % 2 ? 'p' : 'm', { hold:'staff', robe:v % 2 ? C.fig : C.ochre });
+  beast(g, animal, x + 122, L, .66);
+  man(g, x + 202, L, s, 'm', { robe, hat, coat:ROBES[(v + 2) % 5] });
+  cypress(g, x + 248, L, .5);
+}
+const spearman = (g, x, y, kind, k) => kind === 'm' ? man(g, x, y, .44, 'm', { hold:'spear', robe:[C.ochre, C.red, C.teal][k % 3], coat:C.lapis })
+  : man(g, x, y, .44, 'p', { hold:'spear', bow:true, dots:true, hat:k % 2 ? 'fluted' : 'band', robe:k % 2 ? C.fig : C.cream });
+const MODULE = [
+  (g, x, y) => delegation(g, x, y, 0, 'bull'),
+  (g, x, y) => {                                               // سربازان جاویدان و خدمتکاران
+    SPOTS.forEach((dx, k) => spearman(g, x + dx, y + UP - 2, k % 2 ? 'm' : 'p', k));
+    SPOTS.forEach((dx, k) => man(g, x + dx, y + LOW, .43, k % 2 ? 'm' : 'p', { hold:GIFTS[k % 4], robe:ROBES[(k + 2) % 5], hat:k % 2 ? 'cap' : 'band', beard:k % 3 !== 0 }));
+  },
+  (g, x, y) => {                                               // ابوالهول‌ها، و شیر و گاو
+    sphinx(g, x + 68, y + UP - 2, .6); sphinx(g, x + 204, y + UP - 2, .6, true); cypress(g, x + 136, y + UP - 2, .52);
+    lionBull(g, x + 136, y + LOW, .5); for (const dx of [28, 56, 216, 244]) cypress(g, x + dx, y + LOW, .5);
+  },
+  (g, x, y) => delegation(g, x, y, 1, 'ram'),
+  (g, x, y) => {                                               // فروهر، مغ‌ها و آتشدان
+    faravahar(g, x + 136, y + 80, .6);
+    for (const dx of [26, 246]) cypress(g, x + dx, y + LOW, .5);
+    for (const [dx, flip] of [[76, false], [196, true]]) man(g, x + dx, y + LOW, .43, 'p', { hold:'barsom', hat:'cap', robe:C.cream }, flip);
+    fireAltar(g, x + 136, y + LOW, .46);
+  },
+  (g, x, y) => delegation(g, x, y, 2, 'horse'),
+  (g, x, y) => {                                               // دو ردیف نیزه‌دار
+    SPOTS.forEach((dx, k) => { spearman(g, x + dx, y + UP - 2, 'p', k); spearman(g, x + dx, y + LOW, 'm', k + 1); });
+  },
+  (g, x, y) => delegation(g, x, y, 3, 'camel'),
+  (g, x, y) => {                                               // شیر و گاو میان سروها
+    lionBull(g, x + 136, y + UP - 2, .5, true); for (const dx of [28, 56, 216, 244]) cypress(g, x + dx, y + UP - 2, .5);
+    sphinx(g, x + 68, y + LOW, .56); sphinx(g, x + 204, y + LOW, .56, true); cypress(g, x + 136, y + LOW, .5);
+  },
+  (g, x, y) => {                                               // بزرگان پارسی و مادی
+    SPOTS.forEach((dx, k) => man(g, x + dx, y + UP - 2, .44, k % 2 ? 'm' : 'p', { hold:'staff', robe:k % 2 ? C.red : C.fig }));
+    cypress(g, x + 26, y + LOW, .5); cypress(g, x + 246, y + LOW, .5);
+    [78, 136, 194].forEach((dx, k) => man(g, x + dx, y + LOW, .43, k % 2 ? 'p' : 'm', { hold:GIFTS[(k + 3) % 5], robe:ROBES[k + 1], hat:'cap' }));
   }
+];
+function friezes(g) {
+  const [fx, fy, fw] = RECT.friezes;
+  stone(g, fx, fy, fw, 576, C.stone, 0);
+  const clipped = (r, fn) => { g.save(); g.beginPath(); g.rect(...r); g.clip(); fn(); g.restore(); };
+  MODULE.forEach((draw, i) => {
+    const r = MOD(i), [x, y, w] = r;
+    clipped(r, () => { stone(g, x, y, w, 288, C.stone, 0); frame(g, x, y, w, SEATS); draw(g, x, y); });
+  });
+  let [x, y, w] = MOD(MODS.plain);                             // سنگ ساده با همان خط‌های افقی
+  clipped(MOD(MODS.plain), () => { stone(g, x, y, w, 288, C.stone, 120); for (const yy of [22, UP, 156, LOW + 2]) groove(g, x, y + yy, w); });
+  [x, y, w] = MOD(MODS.cypress);                               // قاب باریک: دو سرو
+  clipped(MOD(MODS.cypress), () => {
+    stone(g, x, y, w, 288, C.stone, 0); frame(g, x, y, w, [-30, 0, 30]);
+    cypress(g, x + w / 2, y + UP - 2, .55); cypress(g, x + w / 2, y + LOW, .5);
+  });
 }
 function centre(g) {
   const [x, y, w, h] = RECT.centre;
@@ -412,16 +440,25 @@ function scriptPanel(g) {
   script(g, x + 14, y + 34, w - 28, h - 70, 17);
 }
 function stairPanel(g) {                                       // پهلوی پلکان: شیب از چپ (پایین) به راست (بالا)
-  const [x, y, w, h] = RECT.stair, top = w * 250 / 324;
+  const [x, y, w, h] = RECT.stair, top = w * 250 / 324, base = y + h - 14;
   stone(g, x, y, w, h, C.stone, 150);
   const edge = px => y + h - Math.min(1, px / top) * h;
   for (let px = 70; px < w - 10; px += 29) rosette(g, x + px, edge(px) + 18, 9);
   line(g, `M${x} ${y + h + 32} L${x + top} ${y + 32} L${x + w} ${y + 32}`, C.stoneLo, 5);
-  for (let px = 150; px < 470; px += 44) { const hh = y + h - 14 - edge(px) - 38; if (hh > 30) cypress(g, x + px, y + h - 14, hh / 184); }
-  lionBull(g, x + 610, y + h - 14, Math.min(1.08, .95), false);
-  cypress(g, x + 765, y + h - 14, 1.2);
-  for (let px = 822; px < w - 20; px += 56) man(g, x + px, y + h - 14, .96, 'p', { hold:'spear', bow:true, dots:true });
-  groove(g, x, y + h - 14, w);
+  for (let px = 120; px < 270; px += 40) { const hh = base - edge(px) - 38; if (hh > 30) cypress(g, x + px, base, Math.min(.95, hh / 184)); }
+  lionBull(g, x + 368, base, .66);
+  cypress(g, x + 474, base, .95);
+  for (const px of [530, 578]) man(g, x + px, base, .9, 'p', { hold:'spear', dots:true });
+  groove(g, x, base, w);
+}
+function stairEnd(g) {                                         // پیشانی پاگرد
+  const [x, y, w, h] = RECT.stairEnd;
+  stone(g, x, y, w, h, C.stone, 0);
+  frieze(g, x, y + 8, w, 30, 'rosettes');
+  frieze(g, x, y + h - 40, w, 30, 'lotus');
+  g.lineWidth = 6; g.strokeStyle = C.stoneHi; g.strokeRect(x + 12, y + 46, w - 24, h - 94);
+  g.lineWidth = 3; g.strokeStyle = C.brown; g.strokeRect(x + 17, y + 51, w - 34, h - 104);
+  cypress(g, x + w / 2, y + h - 56, .98);
 }
 /* ---------- نمای برجک‌ها ---------- */
 function faceBase(g, r) {
@@ -539,8 +576,9 @@ export function atlasTexture() {
   g.lineJoin = 'round'; g.lineCap = 'round';
   g.fillStyle = '#d6bf8c'; g.fillRect(0, 0, 2048, 2048);
   const clip = (r, fn) => { g.save(); g.beginPath(); g.rect(...r); g.clip(); fn(); g.restore(); };
-  [0, 1, 2].forEach(i => clip(RECT['panel' + i], () => panel(g, i)));
+  friezes(g);
   clip(RECT.centre, () => centre(g)); clip(RECT.script, () => scriptPanel(g)); clip(RECT.stair, () => stairPanel(g));
+  clip(RECT.stairEnd, () => stairEnd(g));
   faces(g); clip(RECT.door, () => door(g)); clip(RECT.banner, () => banner(g));
   crests(g);
   clip(RECT.ashlar, () => ashlar(g, RECT.ashlar)); clip(RECT.paving, () => paving(g)); clip(RECT.roof, () => roof(g));
@@ -571,15 +609,16 @@ export function floorTexture(half, plan) {
   const stroke = (r, color, w) => { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke(); };
   const around = (r, n, fn) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; g.save(); g.translate(Math.cos(a) * r, Math.sin(a) * r); g.rotate(a + Math.PI / 2); fn(i); g.restore(); } };
 
-  ringBand(744, 836, '#e6d3a2'); stroke(744, C.lapis, 9); stroke(836, C.lapis, 9); stroke(756, C.gold, 3); stroke(824, C.gold, 3);
-  around(790, 64, i => { if (i % 2) rosette(g, 0, 0, 22, C.cream, C.red); else boteh(g, 0, 0, .5, C.teal, C.gold, i % 4 === 0); });
+  const { r0, r1 } = plan.ring, wall = window.CITY.inner;
+  ringBand(r0, r1, '#e6d3a2'); stroke(r0, C.lapis, 9); stroke(r1, C.lapis, 9); stroke(r0 + 12, C.gold, 3); stroke(r1 - 12, C.gold, 3);
+  around((r0 + r1) / 2, 88, i => { if (i % 2) rosette(g, 0, 0, 17, C.cream, C.red); else boteh(g, 0, 0, .38, C.teal, C.gold, i % 4 === 0); });
 
   for (let k = 0; k < 4; k++) {                                // خیابان‌های چهارگانه
     g.save(); g.rotate(k * Math.PI / 2);
-    g.fillStyle = '#ecdcb0'; g.fillRect(200, -74, 680, 148);
-    for (let x = 210; x < 870; x += 37) for (let y = -52; y < 52; y += 35) { g.fillStyle = rnd() < .5 ? 'rgba(255,250,225,.45)' : 'rgba(160,126,72,.13)'; g.fillRect(x, y, 35, 33); }
-    for (const y of [-74, 56]) { g.fillStyle = C.lapis; g.fillRect(200, y, 680, 18); g.fillStyle = C.gold; g.fillRect(200, y, 680, 3); g.fillRect(200, y + 15, 680, 3); for (let x = 224; x < 870; x += 34) boteh(g, x, y + 9, .14, C.cream, C.teal, y < 0); }
-    for (let x = 240; x < 860; x += 92) {
+    g.fillStyle = '#ecdcb0'; g.fillRect(200, -74, wall - 200, 148);
+    for (let x = 210; x < wall - 45; x += 37) for (let y = -52; y < 52; y += 35) { g.fillStyle = rnd() < .5 ? 'rgba(255,250,225,.45)' : 'rgba(160,126,72,.13)'; g.fillRect(x, y, 35, 33); }
+    for (const y of [-74, 56]) { g.fillStyle = C.lapis; g.fillRect(200, y, wall - 200, 18); g.fillStyle = C.gold; g.fillRect(200, y, wall - 200, 3); g.fillRect(200, y + 15, wall - 200, 3); for (let x = 224; x < wall - 20; x += 34) boteh(g, x, y + 9, .14, C.cream, C.teal, y < 0); }
+    for (let x = 240; x < wall - 80; x += 92) {
       const d = P(`M${x - 26} 0 L${x} -26 L${x + 26} 0 L${x} 26 Z`); g.fillStyle = '#b5563c'; g.fill(d); g.strokeStyle = C.gold; g.lineWidth = 3; g.stroke(d);
       rosette(g, x, 0, 12, C.cream, C.lapis);
     }
@@ -599,9 +638,10 @@ export function floorTexture(half, plan) {
     rosette(g, 0, 0, r * .17, C.cream, C.teal);
     g.restore();
   };
+  const { at, r, small } = plan.bed;
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-    bed(sx * 450, sy * 468, 178);
-    bed(sx * 255, sy * 640, 66); bed(sx * 640, sy * 262, 66);
+    bed(sx * at, sy * at, r);
+    bed(sx * small.x, sy * small.y, small.r); bed(sx * small.y, sy * small.x, small.r);
   }
   /* باغ پشت آرامگاه */
   for (const m of [-1, 1]) {
@@ -631,10 +671,11 @@ export function floorTexture(half, plan) {
   /* آستانه‌ی دروازه‌ها */
   for (let k = 0; k < 4; k++) {
     g.save(); g.rotate(k * Math.PI / 2);
-    g.fillStyle = C.lapis; g.beginPath(); g.arc(920, 0, 92, Math.PI / 2, Math.PI * 1.5); g.fill();
-    g.fillStyle = '#e9d8a8'; g.beginPath(); g.arc(920, 0, 74, Math.PI / 2, Math.PI * 1.5); g.fill();
-    rosette(g, 888, 0, 30, C.cream, C.red);
-    g.fillStyle = '#d8c08a'; g.fillRect(916, -66, half - 916, 132);
+    const wall = window.CITY.inner;
+    g.fillStyle = C.lapis; g.beginPath(); g.arc(wall, 0, 92, Math.PI / 2, Math.PI * 1.5); g.fill();
+    g.fillStyle = '#e9d8a8'; g.beginPath(); g.arc(wall, 0, 74, Math.PI / 2, Math.PI * 1.5); g.fill();
+    rosette(g, wall - 32, 0, 30, C.cream, C.red);
+    g.fillStyle = '#d8c08a'; g.fillRect(wall - 4, -66, half - wall + 4, 132);
     g.restore();
   }
   return texture(c);

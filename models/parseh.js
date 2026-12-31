@@ -2,7 +2,7 @@
 import { builder, material } from './parseh/build.js';
 import { atlasTexture, floorTexture } from './parseh/art.js';
 import { wallSection, stairs } from './parseh/walls.js';
-import { gate } from './parseh/gates.js';
+import { gate, doorLeaf, doorPose } from './parseh/gates.js';
 import { tomb, pool, audience, palaceP, temple, portal, templePool } from './parseh/monuments.js';
 import { trees, lights, channel } from './parseh/garden.js';
 import { ambience } from './parseh/ambience.js';
@@ -31,6 +31,13 @@ export default ({ R }) => {
     chunk(b => wallSection(b, i, weather));
     chunk(b => { gate(b, i, flames, weather); stairs(b, window.CITY.GATES[i], weather); });
   }
+  /* هشت لنگه‌ی در، هر کدام مش جدا تا باز و بسته شوند */
+  const doors = window.CITY.GATES.map((_, i) => [-1, 1].map(m => {
+    const b = builder(); doorLeaf(b);
+    const mesh = b.mesh(mat), pose = doorPose(i, m);
+    mesh.position.set(...pose.at); mesh.rotation.y = pose.closed; root.add(mesh);
+    return { mesh, pose };
+  }));
   chunk(b => { tomb(b, weather); pool(b, water); });
   chunk(b => audience(b, weather));
   chunk(b => palaceP(b, weather));
@@ -43,6 +50,10 @@ export default ({ R }) => {
   update(0);
   root.scale.set(R / window.CITY.R, 1, R / window.CITY.R);
   root.userData.update = update;
+  root.userData.setDoors = open => doors.forEach((leaves, i) => {
+    const k = open[i] * open[i] * (3 - 2 * open[i]);             // نرم آغاز و نرم تمام می‌شود
+    leaves.forEach(({ mesh, pose }) => mesh.rotation.y = pose.closed + (pose.open - pose.closed) * k);
+  });
   root.userData.setQuality = q => setEffects(q.effects);
   root.userData.weather = weather;
   return root;

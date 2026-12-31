@@ -35,7 +35,7 @@ export function channel(b, water, weather) {
   };
   for (const s of [-1, 1]) for (let z = to + 6; z < from; z += 9) bloom(s * (w / 2 + 11 + rnd() * 8), z + rnd() * 4);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 0; i < 46; i++) {
-    const a = i / 46 * Math.PI * 2, r = 160 + rnd() * 12;
-    bloom(sx * 450 + Math.cos(a) * r, sz * 468 + Math.sin(a) * r);
+    const a = i / 46 * Math.PI * 2, r = PLAN.bed.r - 18 + rnd() * 12;
+    bloom(sx * PLAN.bed.at + Math.cos(a) * r, sz * PLAN.bed.at + Math.sin(a) * r);
   }
 }

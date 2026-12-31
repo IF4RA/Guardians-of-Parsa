@@ -12,7 +12,7 @@ export default ({ R, EDGE }) => {
     flat.add(new T.CircleGeometry(1, 9), ['#ae9a5c', '#bfaa6b', '#a3995a'][i % 3], [x, -.8 + (i % 3) * .05, z], [-90, 0, rnd() * 180], [rx, rx * .55, 1]);
   }
   for (let i = 0; i < 260; i++) {                                    // بوته‌ها
-    const [x, z] = around(R + 60, EDGE + 200);
+    const [x, z] = around(R + 190, EDGE + 200);                // دور از برجک‌ها
     for (let j = -1; j <= 1; j++) tall.cone('#4f6b39', 3.5, 13, [x + j * 5, 5, z], [0, 0, -j * 30], 5);
   }
   const root = new T.Group(); root.add(flat.mesh(false), tall.mesh());

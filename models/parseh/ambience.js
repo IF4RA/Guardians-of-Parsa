@@ -45,7 +45,7 @@ export function ambience(root, { water, flames, glows }, uWet) {
 
   /* گلبرگ انار و شکوفه */
   let seed = 3; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const petals = Array.from({ length:170 }, () => { const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 860; return { x:Math.cos(a) * r, z:Math.sin(a) * r, y:rnd() * 300, v:9 + rnd() * 14, f:rnd() * 9 }; });
+  const petals = Array.from({ length:170 }, () => { const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 920; return { x:Math.cos(a) * r, z:Math.sin(a) * r, y:rnd() * 300, v:9 + rnd() * 14, f:rnd() * 9 }; });
   const petalMesh = new T.InstancedMesh(new T.CircleGeometry(3.6, 5), new T.MeshBasicMaterial({ side:T.DoubleSide }), petals.length);
   petals.forEach((_, i) => petalMesh.setColorAt(i, new T.Color(['#e0475a', '#f3a7b4', '#fff1e0', '#f2c14e'][i % 4])));
   petalMesh.frustumCulled = false; root.add(petalMesh);

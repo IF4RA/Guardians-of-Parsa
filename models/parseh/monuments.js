@@ -1,5 +1,5 @@
 // درون شهر: آرامگاه کوروش و حوض، کاخ بارعام، کاخ P، آتشکده‌ی بهرام و سردر آن
-import { RECT } from './art.js';
+import { RECT, MOD, MODS } from './art.js';
 import { C, sub, merlon, finial, rosette3d, faravahar3d, column, doorway, block, cypress } from './parts.js';
 
 const { FLOOR, PLAN } = window.CITY;
@@ -91,10 +91,17 @@ function beam(b, x0, z0, x1, z1, y) {
   for (const s of [-8.5, 8.5]) b.box(C.gold, len + 6, 2.4, 2.4, ry ? [cx + s, y + 16, cz] : [cx, y + 16, cz + s], ry);
   b.box(C.red, len + 2, 2, 14, [cx, y + 15.8, cz], ry);
 }
-function hallWalls(b, x, z, w, d, h, rects) {
+/* هر دیوارِ تالار: قاب‌های کامل و وسط‌چین، با سنگ ساده در دو سو؛ lists: جنوب، شمال، شرق، غرب */
+function hallWalls(b, x, z, w, d, h, lists) {
   const p = (dx, dz, y) => [x + dx * w / 2, y, z + dz * d / 2], y0 = F + 12, y1 = y0 + h;
-  const face = (a, c, rect) => b.quad(p(...a, y0), p(...c, y0), p(...c, y1), p(...a, y1), '#ffffff', rect);
-  face([-1, 1], [1, 1], rects[0]); face([1, -1], [-1, -1], rects[1]); face([1, 1], [1, -1], rects[2]); face([-1, -1], [-1, 1], rects[3]);
+  const face = (a, c, len, list) => {
+    const from = p(...a, y0), to = p(...c, y0), n = list.length, wide = Math.min(h * 272 / 288, len / n), pad = (len - wide * n) / 2;
+    const at = (s, y) => [from[0] + (to[0] - from[0]) * s / len, y, from[2] + (to[2] - from[2]) * s / len];
+    const part = (s0, s1, rect) => b.quad(at(s0, y0), at(s1, y0), at(s1, y1), at(s0, y1), '#ffffff', rect);
+    if (pad > .5) { const stone = sub(MOD(MODS.plain), 20, 0, pad * 288 / h, 288); part(0, pad, stone); part(len - pad, len, stone); }
+    list.forEach((id, i) => part(pad + i * wide, pad + (i + 1) * wide, MOD(id)));
+  };
+  face([-1, 1], [1, 1], w, lists[0]); face([1, -1], [-1, -1], w, lists[1]); face([1, 1], [1, -1], d, lists[2]); face([-1, -1], [-1, 1], d, lists[3]);
   b.box(C.shade, w + 8, 9, d + 8, [x, y0 + 4.5, z]);
   b.box(C.white, w + 8, 7, d + 8, [x, y1 - 3.5, z]);
 }
@@ -109,8 +116,7 @@ function platform(b, x, z, w, d, trim, front) {
 export function audience(b, weather) {
   const { x, y:z, w, d } = PLAN.audience, cx = x + 12, col = { stem:C.white, base:C.black, cap:C.black, r:8.5 };
   platform(b, x, z, w, d, C.black, -1);
-  const side = sub(RECT.panel1, 0, 0, 277, 288);
-  hallWalls(b, cx, z, 150, 236, 128, [sub(RECT.panel0, 300, 0, 277, 288), sub(RECT.panel0, 900, 0, 277, 288), sub(RECT.panel2, 0, 0, 436, 288), sub(RECT.panel1, 700, 0, 436, 288)]);
+  hallWalls(b, cx, z, 150, 236, 128, [[MODS.bull], [MODS.ram], [MODS.beasts, MODS.horse], [MODS.soldiers, MODS.guards]]);
   doorway(b, [cx - 76, F + 12, z], -Math.PI / 2, 44, 74);
   doorway(b, [cx, F + 12, z + 119], 0, 34, 66);
   doorway(b, [cx, F + 12, z - 119], Math.PI, 34, 66);
@@ -138,7 +144,7 @@ export function audience(b, weather) {
 export function palaceP(b, weather) {
   const { x, y:z, w, d } = PLAN.palace, cx = x - 22, col = { stem:'#eadfc4', base:C.red, cap:C.lapis, r:7.5 };
   platform(b, x, z, w, d, C.red, 1);
-  hallWalls(b, cx, z, 134, 262, 98, [sub(RECT.panel1, 1200, 0, 248, 288), sub(RECT.panel2, 1200, 0, 248, 288), sub(RECT.panel0, 1000, 0, 484, 288), sub(RECT.panel2, 500, 0, 484, 288)]);
+  hallWalls(b, cx, z, 134, 262, 98, [[MODS.soldiers], [MODS.guards], [MODS.camel, MODS.court, MODS.bull], [MODS.horse, MODS.lions, MODS.ram]]);
   for (const k of [-72, 72]) doorway(b, [cx + 68, F + 12, z + k], Math.PI / 2, 30, 56);
   doorway(b, [cx, F + 12, z + 132], 0, 30, 56);
   doorway(b, [cx, F + 12, z - 132], Math.PI, 30, 56);
