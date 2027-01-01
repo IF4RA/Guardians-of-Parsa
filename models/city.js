@@ -337,7 +337,7 @@ const CITY = (() => {
   }
 
   return { R, T, H, FLOOR, RANGE, inner, outer, GATES, GATE, STAIR, STAIRS, PLAN, WALK, DOOR, doors,
-    walkable, snap, findPath, move, height, walkGoal, onTop, stairAt, stairHeight, stairGoal, updateDoors, attackRadius };
+    walkable, snap, findPath, walkLength, move, height, walkGoal, onTop, stairAt, stairHeight, stairGoal, updateDoors, attackRadius };
 })();
 if (typeof window !== 'undefined') window.CITY = CITY;
 if (typeof module !== 'undefined') module.exports = CITY;

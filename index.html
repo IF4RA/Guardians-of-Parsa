@@ -60,7 +60,7 @@ button:active:not(:disabled){transform:scale(.97);filter:brightness(1.12)}
 #playBtn{width:72%;max-width:300px;height:58px;margin:0 auto 20px;flex:none;font-size:22px;font-weight:800;border-radius:16px;background:linear-gradient(180deg,#bd4a2c,var(--red-lo));border:1.5px solid var(--gold-hi);box-shadow:0 4px 0 #4a160b,0 10px 24px #0007,inset 0 1px 0 #ffd9a04d}
 #playBtn:disabled{opacity:.65;font-size:16px;font-weight:600}
 #loadNote{margin:-10px 16px 14px;text-align:center;font-size:11px;line-height:1.9;color:var(--muted)}
-nav{display:flex;height:calc(70px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);border-top:1px solid var(--edge);background:#101d3bf5}
+nav{display:flex;flex:none;margin-top:auto;height:calc(70px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);border-top:1px solid var(--edge);background:#101d3bf5}
 nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;color:var(--muted);position:relative}
 nav .ic{width:24px;height:24px}
 nav .on{color:var(--gold-hi);font-weight:600;background:linear-gradient(#e3b95424,transparent)}
@@ -86,6 +86,22 @@ nav .locked .lk{position:absolute;top:10px;right:calc(50% - 22px);width:12px;hei
 #temple footer small{font-size:11px;font-weight:400;color:var(--gold)}
 #tWallet{display:flex;justify-content:center;gap:6px;margin-top:6px}
 #tWallet .chip{padding:5px 12px;background:#12081ab3;border:1px solid var(--edge)}
+/* قهرمانان: پیکره روی سکوی آتشدان و برگه‌ی خرید */
+#heroRoom{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;padding:0 10px 10px}
+#heroStage{flex:1;min-height:0;position:relative;margin-top:-18px}
+#heroStage canvas{position:absolute;inset:0;width:100%;height:100%}
+#heroCard{width:100%;max-width:380px;margin:0 auto;padding:10px 14px 4px;text-align:center;background:linear-gradient(180deg,#2a1832f0,#170c20f5)}
+#heroCard h3{font-size:19px;font-weight:800;color:var(--gold-hi)}
+#heroDesc{font-size:11.5px;line-height:1.9;color:#dcd3c4;margin-top:2px}
+#heroCard .tiles{margin-top:6px}
+#heroCard .tiles b{font-size:15px}
+#heroTabs{display:flex;justify-content:center;gap:6px;margin-bottom:6px}
+#heroTabs button[aria-pressed=true]{color:var(--gold-hi);border:1px solid var(--edge)}
+#heroCard .btn{margin-top:8px}
+#heroCard .btn:disabled{opacity:.75;background:#0b132899;cursor:default;font-size:13px}
+#heroCard .link{margin-top:2px}
+@media (max-height:640px){#heroDesc{font-size:10.5px;line-height:1.7}}
+@media (max-height:520px){#heroDesc{display:none}}
 
 /* پنجره‌ها */
 #overlay,#profileBox,#settingsBox,#boardBox{position:fixed;inset:0;z-index:4;background:#070e1fc7;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
@@ -190,8 +206,19 @@ nav .locked .lk{position:absolute;top:10px;right:calc(50% - 22px);width:12px;hei
       <span class="chip" title="نیایش"><svg class="ic"><use href="#i-fire"/></svg><span id="tNiyayesh"></span></span>
     </div>
   </header>
-  <footer>
-    <button class="panel" data-soon="قهرمانان">قهرمانان<small>به‌زودی</small></button>
+  <div id="heroRoom" hidden>
+    <div id="heroStage"></div>
+    <div class="panel" id="heroCard">
+      <div id="heroTabs" hidden></div>
+      <h3 id="heroTitle"></h3>
+      <p id="heroDesc"></p>
+      <div class="tiles" id="heroStats"></div>
+      <button class="btn main" id="heroBuy"></button>
+      <button class="link" id="heroBack">بازگشت به تالار</button>
+    </div>
+  </div>
+  <footer id="templeMenu">
+    <button class="panel" id="heroesBtn">قهرمانان<small id="heroesNote"></small></button>
     <button class="panel" data-soon="صندوق شانسی">صندوق شانسی<small>به‌زودی</small></button>
   </footer>
 </section>
@@ -255,7 +282,7 @@ try { tg.ready(); tg.expand(); tg.disableVerticalSwipes(); tg.setHeaderColor('#1
 // R و دروازه‌ها از نقشه‌ی شهر (models/city.js)؛ VIEW مقیاس زوم اولیه است
 const CFG = { R:CITY.R, EDGE:CITY.RANGE, SPAWN:CITY.RANGE+20, CITY_HP:1500, VIEW:840, GATES:CITY.GATES };
 const ECONOMY = { surviveEvery:30, surviveDarik:6, surviveNiyayesh:2 };
-const VERSION = '0.6.0';          // با package.json یکی بماند
+const VERSION = '0.7.0';          // با package.json یکی بماند
 
 const PLAYER_BASE = { hp:120, speed:180, attackRate:1 };
 const WEAPONS = {
@@ -271,6 +298,16 @@ const ENEMIES = {
 };
 const FACTIONS = { qadisiyyah:{ name:'سپاه قادسیه', enemies:['spearman','archer','rider','heavy'] } };
 
+/* قهرمان‌ها (خرید در آتشکده). قهرمان تازه = یک تعریف اینجا + models/<id>.js + یک خط در models/manifest.json
+   price: نیایش · hp: جان · speed: سرعت · dmg: آسیب هر مشت · range: برد · cooldown: فاصله‌ی دو ضربه (ثانیه)
+   melee / ranged: ضریب آسیبِ سلاح‌های تن‌به‌تن و دورزنی که بعداً می‌گیرد · groundHaste: سرعت حمله‌ی بیشتر روی زمین نسبت به بالای دیوار
+   behavior: نام رفتار در BEHAVIORS · chase: تا چند قدم بیرونِ دیوار دنبال دشمن می‌رود · patrol: فاصله‌ی گشت از دیوار */
+const HEROES = {
+  rostam: { name:'رستم تهم‌تن', price:80, hp:260, speed:150, dmg:14, range:42, cooldown:0.8,
+    melee:1.5, ranged:0.75, groundHaste:0.10, behavior:'guardian', chase:300, patrol:130,
+    desc:'پهلوان سیستان با کلاه‌خودِ دیو و ببر بیان. با مشت می‌جنگد، خودش سراغ نزدیک‌ترین دشمن می‌رود و در آرامش گرد دیوار پارسه می‌گردد.' }
+};
+
 const ABILITIES = {
   farr: { name:'فر کیانی', needKills:10, cooldown:120, duration:10, healPct:0.20, speedPct:0.50, revivePct:0.20 }
 };
@@ -285,18 +322,22 @@ function waveDef(n) {
 
 /* ================= وضعیت ================= */
 // پیشرفت دائمی: در CloudStorage تلگرام و localStorage ذخیره می‌شود
-const profile = { darik:0, niyayesh:0, kills:0, weapon:'stone', bestWave:0, nick:'', t:0 };
+const profile = { darik:0, niyayesh:0, kills:0, weapon:'stone', bestWave:0, nick:'', heroes:[], t:0 };
 let G = null, running = false, paused = false;
 
 function newRun() {
   CITY.doors.fill(0);
   G = {
     time:0, cityHp:CFG.CITY_HP, wave:0, queue:[], spawnT:0, waveWait:2, surviveT:0,
-    enemies:[], shots:[], fx:[], heroes:[],
+    enemies:[], shots:[], fx:[], heroes:profile.heroes.filter(id => HEROES[id]).map(newHero),
     earned:{ darik:0, niyayesh:0, kills:0 },
     farr:{ cd:0, active:0 },
     player:{ x:0, y:CITY.outer+90, lvl:'g', hp:PLAYER_BASE.hp, max:PLAYER_BASE.hp, cd:0, move:null, focus:null, ang:0, walk:0 }
   };
+}
+function newHero(id, i) {                  // کنار نگهبان، روی مسیر گشتِ بیرون دیوار
+  const def = HEROES[id], at = polar(Math.PI/2 - 0.17*(i+1), CITY.outer + def.patrol);
+  return { id, def, x:at.x, y:at.y, lvl:'g', hp:def.hp, max:def.hp, cd:0, ang:0, walk:0, weapon:null, focus:null, prey:null, post:null, think:0, dir:i % 2 ? 1 : -1 };
 }
 
 /* ================= منطق ================= */
@@ -348,7 +389,12 @@ function hurtEnemy(e, dmg) {
 }
 function hurtPlayer(d) {
   const p = G.player; if (p.hp <= 0) return;
-  p.hp -= d; if (p.hp <= 0) { p.hp = 0; G.farr.active = 0; }
+  p.hp -= d; if (p.hp <= 0) { p.hp = 0; G.farr.active = 0; if (G.heroes.some(h => h.hp > 0)) toast('نگهبان از پا افتاد؛ قهرمان هنوز می‌جنگد'); }
+}
+function hurtUnit(u, d) {                  // ضربه‌ی دشمن به نگهبان یا قهرمان
+  if (u === G.player) return hurtPlayer(d);
+  if (u.hp <= 0) return;
+  u.hp -= d; if (u.hp <= 0) { u.hp = 0; u.focus = u.prey = u.post = null; toast(u.def.name + ' از پا افتاد'); }
 }
 function shoot(from, target, dmg, speed, kind) {
   G.shots.push({ x:from.x, y:from.y, x0:from.x, y0:from.y, h0:CITY.height(from), h1:CITY.height(target), target, dmg, speed, kind });
@@ -373,14 +419,74 @@ function updatePlayer(dt) {
   if (w.melee) { hurtEnemy(t, w.dmg); G.fx.push({ kind:'slash', x:t.x, y:t.y, t:0, life:0.2 }); }
   else shoot(p, t, w.dmg, w.projSpeed, 'stone');
 }
+/* ---------- قهرمان‌ها ---------- */
+// سلاحِ در دست: مشت، یا (بعداً) آیتمی از WEAPONS با ضریبِ خودِ قهرمان
+function heroArm(h) {
+  const d = h.def, w = h.weapon && WEAPONS[h.weapon];
+  return w ? { ...w, dmg:w.dmg * (w.melee ? d.melee : d.ranged) } : { dmg:d.dmg, range:d.range, cooldown:d.cooldown, melee:true };
+}
+// نزدیک‌ترین دشمن از راهِ پیمودنی (دیوار و دروازه‌ها به حساب می‌آیند)؛ هدفِ کنونی کمی برتری دارد تا دودل نشود
+function nearestPrey(h, reach) {
+  let best = null, near = Infinity;
+  for (const e of G.enemies) {
+    if (e.hp <= 0 || Math.hypot(e.x, e.y) > reach) continue;
+    const d = CITY.walkLength(h, e) * (e === h.prey ? 0.75 : 1);
+    if (d < near) { near = d; best = e; }
+  }
+  return best;
+}
+// گشت: با سلاح تن‌به‌تن روی دایره‌ای بیرون دیوار، با دورزن بالای دیوار
+function patrol(h, melee, speed, dt) {
+  const a = Math.atan2(h.y, h.x), r = Math.hypot(h.x, h.y), ring = CITY.outer + h.def.patrol;
+  if (melee && h.lvl === 'g' && Math.abs(r - ring) < 14) {   // روی مسیر: دایره‌ی کامل، دور از برجک‌ها و بدون مسیریابی
+    const next = polar(a + h.dir * speed * dt / ring, r + Math.max(-dt*30, Math.min(dt*30, ring - r)));
+    face(h, next); h.x = next.x; h.y = next.y; h.walk += dt * speed * 0.14; h.post = h.route = null;
+    return;
+  }
+  if (melee) h.post = h.post || { ...polar(a, ring), lvl:'g' };            // برگشتن به مسیر گشت
+  else if (!h.post || dist(h, h.post) < 45) h.post = CITY.walkGoal(Math.cos(a + h.dir * 0.35) * CITY.R, Math.sin(a + h.dir * 0.35) * CITY.R);
+  CITY.move(h, h.post, speed, dt);
+}
+// پاسبان: دستور بازیکن، وگرنه نزدیک‌ترین دشمنِ کنار دیوار، وگرنه گشت (با سلاح تن‌به‌تن بیرون دیوار، با دورزن بالای آن)
+function guardian(h, dt) {
+  const d = h.def, arm = heroArm(h);
+  if (h.focus && h.focus.hp <= 0) h.focus = null;
+  if ((h.think -= dt) <= 0 || (h.prey && h.prey.hp <= 0)) { h.think = 0.35; h.prey = nearestPrey(h, CITY.outer + d.chase); }
+  const prey = h.focus || h.prey;
+  if (prey) {
+    h.post = null;
+    const fromWall = !arm.melee && Math.hypot(prey.x, prey.y) - CITY.R < arm.range * 0.9;
+    if (dist(h, prey) > arm.range * 0.9 || (arm.melee && h.lvl !== 'g'))
+      CITY.move(h, fromWall ? CITY.walkGoal(prey.x, prey.y) : { x:prey.x, y:prey.y, lvl:'g' }, d.speed, dt);
+  } else patrol(h, arm.melee, d.speed * 0.55, dt);
+  h.cd -= dt; if (h.cd > 0 || (arm.melee && h.lvl !== 'g')) return;
+  let t = prey && dist(h, prey) <= arm.range ? prey : null;
+  if (!t) { let best = arm.range; for (const e of G.enemies) { const k = dist(h, e); if (e.hp > 0 && k <= best) { best = k; t = e; } } }
+  if (!t) return;
+  h.cd = arm.cooldown / (h.lvl === 'w' ? 1 : 1 + d.groundHaste); face(h, t); h.swing = 0.25; h.hand = !h.hand;
+  if (arm.melee) { hurtEnemy(t, arm.dmg); G.fx.push({ kind:'punch', x:t.x, y:t.y, h:CITY.height(t), t:0, life:0.22 }); }
+  else shoot(h, t, arm.dmg, arm.projSpeed, 'stone');
+}
+const BEHAVIORS = { guardian };
+
+// نزدیک‌ترین خودیِ در دسترس: روی زمین و بیرون دیوار (داخل شهر و بالای دیوار در امان است)
+function foeOf(e, reach) {
+  let foe = null;
+  for (const u of [G.player, ...G.heroes]) {
+    if (u.hp <= 0 || u.lvl !== 'g' || Math.hypot(u.x, u.y) <= CITY.outer) continue;
+    const d = dist(e, u); if (d < reach) { reach = d; foe = u; }
+  }
+  return foe;
+}
 function updateEnemy(e, dt) {
-  const p = G.player, def = e.def;
+  const def = e.def;
   e.cd -= dt; e.hit -= dt;
   const aggro = def.ranged ? def.range : 95;
   const a = Math.atan2(e.y, e.x), wall = polar(a, CITY.attackRadius(a));   // نزدیک‌ترین نقطه‌ی دیوار
-  if (p.hp > 0 && p.lvl === 'g' && Math.hypot(p.x,p.y) > CITY.outer && dist(e,p) < aggro) {   // درگیری با نگهبان (بالای دیوار در امان است)
-    if (dist(e,p) > def.range) stepTo(e, around(e, p), def.speed, dt);
-    else if (e.cd <= 0) { e.cd = def.rate; face(e, p); e.swing = 0.2; if (def.ranged) shoot(e, p, def.dmg, 300, 'arrow'); else hurtPlayer(def.dmg); }
+  const foe = foeOf(e, aggro);
+  if (foe) {                                                             // درگیری با نگهبان یا قهرمان
+    if (dist(e,foe) > def.range) stepTo(e, around(e, foe), def.speed, dt);
+    else if (e.cd <= 0) { e.cd = def.rate; face(e, foe); e.swing = 0.2; if (def.ranged) shoot(e, foe, def.dmg, 300, 'arrow'); else hurtUnit(foe, def.dmg); }
   } else if (dist(e, wall) > 6) {
     stepTo(e, wall, def.speed, dt);
   } else if (e.cd <= 0) {                                               // حمله به دیوار پارسه
@@ -412,12 +518,13 @@ function update(dt) {
     if (Math.random() < dt*10) G.fx.push({ kind:'spark', x:p.x+Math.random()*36-18, y:p.y, h:CITY.height(p), t:0, life:0.9, color:'#ffd54f' });
   }
   updatePlayer(dt);
+  for (const h of G.heroes) if (h.hp > 0) BEHAVIORS[h.def.behavior](h, dt);
   CITY.updateDoors([p, ...G.heroes].filter(u => u.hp > 0), dt);   // درها فقط برای خودی‌ها
   for (const e of G.enemies) updateEnemy(e, dt);
   for (const s of G.shots) {
     if (stepTo(s, s.target, s.speed, dt)) {
       s.done = true;
-      if (s.kind === 'arrow') hurtPlayer(s.dmg); else hurtEnemy(s.target, s.dmg);
+      if (s.kind === 'arrow') hurtUnit(s.target, s.dmg); else hurtEnemy(s.target, s.dmg);
     }
   }
   G.shots = G.shots.filter(s => !s.done && (s.kind === 'arrow' || s.target.hp > 0));
@@ -466,6 +573,51 @@ function drawHome() {
   $('wDarik').textContent = fa(profile.darik);
   $('wNiyayesh').textContent = fa(profile.niyayesh);
   $('tDarik').textContent = fa(profile.darik); $('tNiyayesh').textContent = fa(profile.niyayesh);
+  const ids = Object.keys(HEROES), owned = ids.filter(id => profile.heroes.includes(id)).length;
+  $('heroesNote').textContent = owned ? fa(owned) + ' قهرمان در سپاه' : HEROES[ids[0]].name;
+  if (heroShown) drawHeroCard();
+}
+/* ---------- اتاق قهرمانان ---------- */
+let heroShown = null, buyAsk = 0;
+function showHeroRoom(id) {
+  const c = $('heroCv');
+  if (!!id !== !!heroShown) homeAng = 0;
+  heroShown = id; buyAsk = 0;
+  // یک بومِ سه‌بعدی مشترک: میان صفحه‌ی اصلی و آتشکده جابه‌جا می‌شود
+  if (id) $('heroStage').appendChild(c); else $('home').insertBefore(c, $('playBtn'));
+  $('heroRoom').hidden = !id; $('templeMenu').hidden = !!id;
+  if (id) drawHeroCard();
+}
+function drawHeroCard() {
+  const d = HEROES[heroShown], owned = profile.heroes.includes(heroShown), need = d.price - profile.niyayesh;
+  const tile = (v, label) => `<div><b>${v}</b><span>${label}</span></div>`;
+  $('heroTitle').textContent = d.name; $('heroDesc').textContent = d.desc;
+  $('heroStats').innerHTML = tile(fa(d.hp), 'جان') + tile(fa(d.dmg), 'ضربه‌ی مشت') + tile(d.cooldown.toLocaleString('fa-IR') + ' ث', 'هر ضربه') + tile(fa(d.speed), 'سرعت');
+  const b = $('heroBuy');
+  b.disabled = owned || !saveReady || need > 0;
+  b.textContent = owned ? '✓ در سپاه توست؛ در هر نبرد می‌آید' : !saveReady ? 'در حال خواندن ذخیره…'
+    : need > 0 ? fa(d.price) + ' نیایش · ' + fa(need) + ' نیایش کم داری'
+    : buyAsk ? 'برای خرید دوباره بزن' : 'خرید با ' + fa(d.price) + ' نیایش';
+  const ids = Object.keys(HEROES);
+  $('heroTabs').hidden = ids.length < 2;
+  $('heroTabs').replaceChildren(...ids.map(id => {
+    const t = document.createElement('button'); t.className = 'chip'; t.textContent = HEROES[id].name;
+    t.setAttribute('aria-pressed', id === heroShown); t.onclick = () => showHeroRoom(id); return t;
+  }));
+}
+function buyHero() {                        // خرید دائمی، بدون شانس
+  const id = heroShown, d = HEROES[id];
+  if (!d || !saveReady || profile.heroes.includes(id) || profile.niyayesh < d.price) return;
+  if (!buyAsk) {                            // خرج کردن برگشت ندارد: یک بار تأیید
+    const ask = buyAsk = Date.now();
+    setTimeout(() => { if (buyAsk === ask) { buyAsk = 0; if (heroShown) drawHeroCard(); } }, 3000);
+    return drawHeroCard();
+  }
+  if (Date.now() - buyAsk < 400) return;    // دو لمسِ پشت‌سرهمِ ناخواسته خرید نیست
+  buyAsk = 0; profile.niyayesh -= d.price; profile.heroes = [...profile.heroes, id];
+  save(); drawHome();
+  toast('🔥 ' + d.name + ' به سپاه پارسه پیوست');
+  try { tg.HapticFeedback.notificationOccurred('success'); } catch (e) {}
 }
 $('startBtn').onclick = () => { if (paused) { paused = false; running = true; $('overlay').hidden = true; } else startRun(); };
 $('playBtn').onclick = startRun;
@@ -498,8 +650,11 @@ const playerName = () => clip(profile.nick || tgName());
 function adopt(text) {
   try {
     const d = JSON.parse(text); if (!d || typeof d !== 'object') return;
+    // قهرمان‌های خریده‌شده از هر دو ذخیره جمع می‌شوند
+    const owned = [...new Set([...profile.heroes, ...(Array.isArray(d.heroes) ? d.heroes.filter(x => typeof x === 'string') : [])])];
     if (d.kills > profile.kills || (d.kills === profile.kills && d.t > profile.t))
       for (const k in profile) if (typeof d[k] === typeof profile[k]) profile[k] = d[k];
+    profile.heroes = owned;
   } catch (e) {}
 }
 const snapshot = () => JSON.stringify({ ...profile, t:0 });
@@ -634,10 +789,14 @@ document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
   showQuality();
 });
 function showTemple(on) {
+  showHeroRoom(null);
   $('temple').hidden = !on; $('temple').classList.toggle('calm', qualityName === 'low');
   $('navTemple').classList.toggle('on', on); $('navHome').classList.toggle('on', !on);
   drawHome();
 }
+$('heroesBtn').onclick = () => showHeroRoom(Object.keys(HEROES)[0]);
+$('heroBack').onclick = () => showHeroRoom(null);
+$('heroBuy').onclick = buyHero;
 $('navTemple').onclick = () => showTemple(true);
 $('navHome').onclick = () => showTemple(false);
 document.querySelectorAll('[data-soon]').forEach(b => b.onclick = () => toast(b.dataset.soon + ' به‌زودی باز می‌شود'));
@@ -696,7 +855,7 @@ function frame(now) {
   due += gap; if (due < now) due = now + gap;
   const dt = Math.min(0.05, (now-last)/1000); last = now;
   if (running && !document.hidden) update(dt);
-  if (has3d && artReady) { if ($('home').hidden) render(now/1000); else if ($('temple').hidden) renderHome(now/1000); }
+  if (has3d && artReady) { if ($('home').hidden) render(now/1000); else if ($('temple').hidden) renderHome(now/1000); else if (heroShown) renderHome(now/1000, heroShown); }
   if ((hudT += dt) > 0.1) { hudT = 0; hud(); }
 }
 hud(); drawHome(); loadSave(); loadPhoto(); requestAnimationFrame(frame);

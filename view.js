@@ -90,6 +90,11 @@ function makeRenderer() {                                   // اگر گوشی �
   }
   throw error;
 }
+function makeRing(r1, r2, color) {                         // حلقه‌ی زیر پا یا نشان هدف
+  const m = new THREE.Mesh(new THREE.RingGeometry(r1, r2, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color, transparent:true, depthWrite:false }));
+  m.visible = false; scene.add(m); return m;
+}
 function initView() {
   renderer = makeRenderer();
   cv.addEventListener('webglcontextlost', e => e.preventDefault());   // تا بعد از برگشتن به بازی دوباره رسم شود
@@ -102,12 +107,7 @@ function initView() {
   scene.add(sun, sun.target);
   flashMat = new THREE.MeshBasicMaterial({ color:0xffffff });
   ghostMat = new THREE.MeshBasicMaterial({ color:0x8090b0, transparent:true, opacity:.4, depthWrite:false });
-  const ring = (r1, r2, color) => {
-    const m = new THREE.Mesh(new THREE.RingGeometry(r1, r2, 40).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color, transparent:true, depthWrite:false }));
-    m.visible = false; scene.add(m); return m;
-  };
-  rings = { me:ring(26, 31, 0x4fd1c5), move:ring(14, 18, 0xf3c557), focus:ring(28, 34, 0xff3b30) };
+  rings = { me:makeRing(26, 31, 0x4fd1c5), move:makeRing(14, 18, 0xf3c557), focus:makeRing(28, 34, 0xff3b30) };
   applyQuality(); resize();
 }
 function addScenery() {
@@ -166,8 +166,11 @@ const groundY = u => CITY.height(u);                        // زمین، کف �
 function actor(key, id) {
   let a = actors.get(key);
   if (!a || a.id !== id) {
-    if (a) scene.remove(a.obj);
+    if (a) scene.remove(a.obj, ...(a.extra || []));
     a = instance(id); a.id = id; scene.add(a.obj); actors.set(key, a);
+    const big = a.obj.userData.battle;                      // مثلاً شاخ و شنل کمی بزرگ‌تر تا از بالا شناخته شود
+    if (big) for (const name in big) { const part = a.obj.getObjectByName(name); if (part) part.scale.setScalar(big[name]); }
+    if (a.obj.userData.rig) a.rig = Object.fromEntries(['armL', 'armR', 'legL', 'legR'].map(n => [n, a.obj.getObjectByName(n)]));
   }
   a.seen = true; return a;
 }
@@ -180,10 +183,17 @@ function place(key, id, u, dt, mat) {
   const moving = u.walk !== a.walk; a.walk = u.walk;
   if (u.swing > 0) u.swing -= dt;
   a.obj.position.set(u.x, groundY(u) + (moving ? Math.abs(Math.sin(u.walk || 0)) * 4 : 0), u.y);
-  a.obj.rotation.set(u.swing > 0 ? Math.sin(u.swing / .2 * Math.PI) * .35 : 0, u.ang || 0, 0, 'YXZ');
+  const hit = u.swing > 0 ? Math.sin(Math.min(1, u.swing / (a.rig ? .25 : .2)) * Math.PI) : 0;
+  a.obj.rotation.set(hit * (a.rig ? .14 : .35), u.ang || 0, 0, 'YXZ');
   a.obj.scale.setScalar(CHAR);
+  if (a.rig) {                                              // گام و مشتِ نوبتی
+    const step = moving && u.hp > 0 ? Math.sin((u.walk || 0) * .6) * .5 : 0;
+    a.rig.legL.rotation.x = step; a.rig.legR.rotation.x = -step;
+    a.rig.armL.rotation.x = -step * .6 - (u.hand ? hit * 1.6 : 0); a.rig.armR.rotation.x = step * .6 - (u.hand ? 0 : hit * 1.6);
+  }
   setLook(a, mat);
   if (a.mixer) a.mixer.update(dt);
+  return a;
 }
 function setRing(r, on, u) { r.visible = on; if (on) r.position.set(u.x, groundY(u) + 2, u.y); }
 
@@ -198,6 +208,11 @@ function render(t) {
   for (const a of actors.values()) a.seen = false;
   for (const e of G.enemies) place(e, e.type, e, step, e.hit > 0 ? flashMat : null);
   place('player', 'player', p, step, p.hp > 0 ? null : ghostMat);
+  for (const h of G.heroes) {
+    const a = place(h, h.id, h, step, h.hp > 0 ? null : ghostMat);
+    if (!a.extra) { a.extra = [makeRing(30, 35, 0xe3a634), makeRing(28, 34, 0xff3b30)]; }
+    setRing(a.extra[0], h.hp > 0, h); setRing(a.extra[1], h.hp > 0 && !!h.focus && h.focus.hp > 0, h.focus);
+  }
   for (const s of G.shots) {
     const a = actor(s, s.kind), total = Math.hypot(s.target.x - s.x0, s.target.y - s.y0) || 1;
     const k = Math.min(1, Math.hypot(s.x - s.x0, s.y - s.y0) / total);
@@ -206,7 +221,7 @@ function render(t) {
     a.obj.rotation.set(-Math.cos(k * Math.PI) * .5, Math.atan2(s.target.x - s.x, s.target.y - s.y), 0, 'YXZ');
     a.obj.scale.setScalar(CHAR);
   }
-  for (const [key, a] of actors) if (!a.seen) { scene.remove(a.obj); actors.delete(key); }
+  for (const [key, a] of actors) if (!a.seen) { scene.remove(a.obj, ...(a.extra || [])); actors.delete(key); }
 
   setRing(rings.me, p.hp > 0, p);
   rings.me.material.color.set(G.farr.active > 0 ? 0xffd54f : 0x4fd1c5);
@@ -224,6 +239,7 @@ function render(t) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
   for (const e of G.enemies) if (e.hp < e.max) hpBar(e.x, e.y, e.def.barHeight || 100, e.hp / e.max, '#e74c3c');
   if (p.hp > 0) hpBar(p.x, p.y, 90 + CITY.height(p) * .8, p.hp / p.max, '#4fd1c5');
+  for (const h of G.heroes) if (h.hp > 0) hpBar(h.x, h.y, 122 + CITY.height(h) * .8, h.hp / h.max, '#f3b23a');
   for (const f of G.fx) {
     const k = f.t / f.life; ctx.globalAlpha = 1 - k;
     if (f.kind === 'text') {
@@ -233,6 +249,11 @@ function render(t) {
     } else if (f.kind === 'dust') {
       const [X, Y] = toScreen(f.x, f.y, 10);
       ctx.beginPath(); ctx.ellipse(X, Y, (12 + 30 * k) * zoom, (9 + 18 * k) * zoom, 0, 0, 7); ctx.fillStyle = '#e8d9b0'; ctx.fill();
+    } else if (f.kind === 'punch') {                       // برقِ مشت
+      const [X, Y] = toScreen(f.x, f.y, (f.h || 0) + 60), s = Math.max(.45, zoom * 1.4);
+      ctx.strokeStyle = '#fff1b8'; ctx.lineWidth = 2.5; ctx.beginPath();
+      for (let i = 0; i < 7; i++) { const a = i * Math.PI * 2 / 7 + .3; ctx.moveTo(X + Math.cos(a) * (6 + 16 * k) * s, Y + Math.sin(a) * (6 + 16 * k) * s); ctx.lineTo(X + Math.cos(a) * (14 + 26 * k) * s, Y + Math.sin(a) * (14 + 26 * k) * s); }
+      ctx.stroke();
     } else if (f.kind === 'slash') {
       const [X, Y] = toScreen(f.x, f.y, 40);
       ctx.beginPath(); ctx.arc(X, Y, 28 * zoom, -1 + k * 2, 1 + k * 2); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
@@ -275,31 +296,52 @@ let home = null, homeAng = 0, homeBroken = false;
   c.addEventListener('pointermove', e => { if (px === null) return; homeAng += (e.clientX - px) * 0.012; px = e.clientX; });
   const end = () => { px = null; }; c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
 }
-function renderHome(t) {                                    // پیش‌نمایش است؛ خرابی‌اش نباید جلوی بازی را بگیرد
+function renderHome(t, id = 'player') {                     // پیش‌نمایش است؛ خرابی‌اش نباید جلوی بازی را بگیرد
   if (homeBroken) return;
-  try { drawHero(t); } catch (e) { homeBroken = true; console.warn('hero preview', e.message); }
+  try { drawStage(t, id); } catch (e) { homeBroken = true; console.warn('hero preview', e.message); }
 }
-function drawHero(t) {
+function stageView(id) {                                    // سکو، نور و پیکره؛ برای نگهبان و هر قهرمان
+  const s = new THREE.Scene(), hero = instance(id), temple = id !== 'player';
+  s.add(new THREE.HemisphereLight(0xfff4dc, 0x4a4060, 2.2));
+  const l = new THREE.DirectionalLight(0xfff0d0, 1.6); l.position.set(-2, 3, 2); s.add(l);
+  if (temple) { const fire = new THREE.DirectionalLight(0xff8a30, 2.2); fire.position.set(1.5, 1, -2); s.add(fire); }   // بازتاب آتشدان
+  const disc = (r1, hh, y, color) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r1, hh, 48), new THREE.MeshLambertMaterial({ color })); m.position.y = y; s.add(m); };
+  const box = new THREE.Box3().setFromObject(hero.obj), tall = box.max.y;
+  if (temple) { disc(29, 4, -2, '#9c7f55'); disc(30.4, 1.2, -1, '#b8862f'); disc(34, 5, -6.5, '#5c432c'); disc(24, .5, 0, '#4d1f2a'); disc(21.5, .7, 0, '#8d7048'); }
+  else { disc(46, 6, -6, '#8d6f45'); disc(46, 3, -1.5, '#e3cd9b'); disc(20, 1, 0, '#1d5f8a'); disc(7, 1.4, 0, '#c0392b'); }
+  s.add(hero.obj);
+  return { s, hero, temple, tall, cam:new THREE.PerspectiveCamera(30, 1, 1, 2000) };
+}
+// دوربین را طوری می‌گذارد که از نوک کلاه‌خود تا لبه‌ی سکو در قاب بماند (برای هر اندازه‌ی صفحه)
+function fitStage(cam, tall) {
+  const pts = [[0, tall + 2, 0], [0, -9, 34], [-34, -4, 0], [34, -4, 0]].map(p => new THREE.Vector3(...p)), q = new THREE.Vector3();
+  let d = 300, y = tall * .45;
+  for (let i = 0; i < 6; i++) {
+    cam.position.set(0, y + d * .2, d); cam.lookAt(0, y, 0); cam.updateMatrixWorld();
+    let lo = 1, hi = -1, wide = 0;
+    for (const p of pts) { q.copy(p).project(cam); lo = Math.min(lo, q.y); hi = Math.max(hi, q.y); wide = Math.max(wide, Math.abs(q.x)); }
+    y += (lo + hi) / 2 * d * Math.tan(cam.fov * Math.PI / 360);
+    d *= Math.max((hi - lo) / 1.9, wide / .95);
+  }
+}
+function drawStage(t, id) {
   const c = document.getElementById('heroCv'), w = c.clientWidth, h = c.clientHeight;
-  if (!models.player || !w || !h) return;
-  if (!home) {
-    const r = new THREE.WebGLRenderer({ canvas:c, antialias:true, alpha:true }), s = new THREE.Scene();
-    s.add(new THREE.HemisphereLight(0xfff4dc, 0x4a4060, 2.2));
-    const l = new THREE.DirectionalLight(0xfff0d0, 1.6); l.position.set(-2, 3, 2); s.add(l);
-    const disc = (r1, hh, y, color) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r1, hh, 48), new THREE.MeshLambertMaterial({ color })); m.position.y = y; s.add(m); };
-    disc(46, 6, -6, '#8d6f45'); disc(46, 3, -1.5, '#e3cd9b'); disc(20, 1, 0, '#1d5f8a'); disc(7, 1.4, 0, '#c0392b');
-    const hero = instance('player'); s.add(hero.obj);
-    home = { r, s, hero, cam:new THREE.PerspectiveCamera(30, 1, 1, 2000), w:0, h:0, t };
+  if (!models[id] || !w || !h) return;
+  if (!home) home = { r:new THREE.WebGLRenderer({ canvas:c, antialias:true, alpha:true }), views:new Map(), w:0, h:0, id:'', t };
+  let v = home.views.get(id);
+  if (!v) home.views.set(id, v = stageView(id));
+  if (home.w !== w || home.h !== h || home.id !== id) {
+    home.w = w; home.h = h; home.id = id; home.r.setPixelRatio(DPR); home.r.setSize(w, h, false);
+    v.cam.aspect = w / h; v.cam.updateProjectionMatrix();
+    if (v.temple) fitStage(v.cam, v.tall);                 // تمام‌قد با سکو
+    else {
+      const d = Math.max(210, 190 * h / w);
+      v.cam.position.set(0, 30 + d * .42, d); v.cam.lookAt(0, 30, 0);
+    }
   }
-  if (home.w !== w || home.h !== h) {
-    home.w = w; home.h = h; home.r.setPixelRatio(DPR); home.r.setSize(w, h, false);
-    home.cam.aspect = w / h; home.cam.updateProjectionMatrix();
-    const d = Math.max(210, 190 * h / w);
-    home.cam.position.set(0, 30 + d * .42, d); home.cam.lookAt(0, 30, 0);
-  }
-  if (home.hero.mixer) home.hero.mixer.update(Math.min(.05, t - home.t));
-  home.t = t; home.hero.obj.rotation.y = homeAng;
-  home.r.render(home.s, home.cam);
+  if (v.hero.mixer) v.hero.mixer.update(Math.max(0, Math.min(.05, t - home.t)));
+  home.t = t; v.hero.obj.rotation.y = homeAng;
+  home.r.render(v.s, v.cam);
 }
 
 /* ---------- لمس: یک انگشت = حرکت/فرمان، دو انگشت = زوم، چرخش، کجی ---------- */
